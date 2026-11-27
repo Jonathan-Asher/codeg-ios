@@ -31,9 +31,25 @@ enum SelectorPrefsStore {
         return map
     }
 
-    /// The remembered choices for one agent (empty if none yet).
+    /// The remembered choices for one agent (empty if none yet). A
+    /// session-only value an older build saved is left out.
     static func prefs(for agent: AgentType) -> SelectorPrefs {
-        all()[agent.rawValue] ?? SelectorPrefs()
+        var prefs = all()[agent.rawValue] ?? SelectorPrefs()
+        if let values = prefs.configValues {
+            let kept = values.filter { !isSessionOnly(agent: agent, configId: $0.key) }
+            prefs.configValues = kept.isEmpty ? nil : kept
+        }
+        return prefs
+    }
+
+    /// A pick that belongs to the one session it was made in and is never a
+    /// new session's default: Grok's permission mode (`mode`). A new Grok
+    /// session starts in the mode its Grok settings launch it in (the server
+    /// drops the value from a new session's connect), and a picked mode stays
+    /// with its conversation, which the server re-applies on resume. Mirrors
+    /// the codeg web client's `isSessionOnlyConfigOption`.
+    static func isSessionOnly(agent: AgentType, configId: String) -> Bool {
+        agent == .grok && configId == "mode"
     }
 
     /// Remember the agent's mode selection.
@@ -42,7 +58,9 @@ enum SelectorPrefsStore {
     }
 
     /// Remember one config option's value, preserving the agent's other values.
+    /// A session-only one (``isSessionOnly(agent:configId:)``) is not kept.
     static func saveConfig(agent: AgentType, configId: String, valueId: String) {
+        guard !isSessionOnly(agent: agent, configId: configId) else { return }
         update(agent) {
             var values = $0.configValues ?? [:]
             values[configId] = valueId

@@ -118,6 +118,14 @@ struct SessionConfigOption: Hashable, Sendable, Codable, Identifiable {
     let description: String?
     let category: String?
     let kind: SessionConfigKind
+
+    /// The same option on `value` (a select's current value; any other kind
+    /// comes back as it is).
+    func withCurrentValue(_ value: String) -> SessionConfigOption {
+        guard case .select(_, let options, let groups) = kind else { return self }
+        return SessionConfigOption(id: id, name: name, description: description, category: category,
+                                   kind: .select(currentValue: value, options: options, groups: groups))
+    }
 }
 
 /// The control behind a `SessionConfigOption` (Rust `SessionConfigKindInfo`,

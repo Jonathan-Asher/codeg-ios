@@ -569,6 +569,85 @@ final class DraftPresetsTests: XCTestCase {
                        ["large", "small", "tiny"], "on disk for the next launch")
     }
 
+    // MARK: - Grok's permission mode belongs to its session
+
+    /// Grok's lists: model, effort and the permission mode the server builds
+    /// for it, on `mode`.
+    static func grokOptionsJSON(model: String = "grok-4.6", mode: String = "default") -> String {
+        """
+        [{"id": "model", "name": "Model", "category": "model",
+          "kind": {"type": "select", "current_value": "\(model)", "options": [
+            {"value": "grok-4.6", "name": "Grok 4.6"}, {"value": "grok-4.5", "name": "Grok 4.5"}], "groups": []}},
+         {"id": "reasoning_effort", "name": "Reasoning effort", "category": "thought_level",
+          "kind": {"type": "select", "current_value": "high", "options": [
+            {"value": "low", "name": "Low"}, {"value": "high", "name": "High"}], "groups": []}},
+         {"id": "mode", "name": "Mode", "category": "mode",
+          "kind": {"type": "select", "current_value": "\(mode)", "options": [
+            {"value": "default", "name": "Ask"}, {"value": "auto", "name": "Auto"},
+            {"value": "bypassPermissions", "name": "Always approve"}], "groups": []}}]
+        """
+    }
+
+    /// A new Grok session starts in the mode its Grok settings launch it in:
+    /// a mode picked in one session is never saved as Grok's default, a draft
+    /// shows what the session will start in, and a mode picked in the draft
+    /// reaches its session by being set once it connects (the server leaves it
+    /// out of a new session's connect).
+    func testGroksPermissionModeIsNeverANewSessionsDefault() async {
+        let grok = AgentOptionsSnapshot(modes: nil, configOptions: Self.options(Self.grokOptionsJSON()))
+        seed(agents: [.grok], options: [.grok: grok])
+        serveLists(agents: ["grok"])
+        serveFirstSend()
+        server.on("acp_set_config_option") { _ in .body("null") }
+        // An older build saved a pick of it as Grok's default.
+        let legacy = ["grok": SelectorPrefs(modeId: nil,
+                                            configValues: ["mode": "bypassPermissions", "model": "grok-4.5"])]
+        UserDefaults.standard.set(try? JSONEncoder().encode(legacy), forKey: SelectorPrefsStore.key)
+        XCTAssertEqual(SelectorPrefsStore.prefs(for: .grok).configValues, ["model": "grok-4.5"])
+
+        let factory = StreamFactory([])
+        let model = makeDraft(factory: factory)
+        await model.load()
+        XCTAssertEqual(model.agentTypeForUI, .grok)
+        let options = model.agentOptions
+        options.prepare(agentType: .grok, workingDir: model.folder?.path)
+        XCTAssertEqual(options.selectedConfig["mode"], "default", "the mode it starts in, not the old pick")
+        XCTAssertEqual(options.selectedConfig["model"], "grok-4.5", "Grok's other picks still apply")
+
+        options.selectConfig(optionId: "mode", valueId: "auto")
+        XCTAssertEqual(options.selectedConfig["mode"], "auto")
+        XCTAssertNil(SelectorPrefsStore.prefs(for: .grok).configValues?["mode"], "not kept for the next session")
+        XCTAssertTrue(server.calls("acp_set_config_option").isEmpty)
+
+        model.draft = "Go"
+        model.sendFromComposer()
+        let prompted = await eventually { self.server.calls("acp_prompt").count == 1 && !factory.opened.isEmpty }
+        XCTAssertTrue(prompted)
+        XCTAssertEqual(server.calls("acp_connect").first?.body["preferredConfigValues"] as? [String: String],
+                       ["model": "grok-4.5", "reasoning_effort": "high"], "no connect carries the mode")
+        let set = server.calls("acp_set_config_option")
+        XCTAssertEqual(set.count, 1)
+        XCTAssertEqual(set.first?.body["connectionId"] as? String, "conn-9")
+        XCTAssertEqual(set.first?.body["configId"] as? String, "mode")
+        XCTAssertEqual(set.first?.body["valueId"] as? String, "auto")
+        let paths = server.paths
+        XCTAssertLessThan(paths.firstIndex(of: "acp_set_config_option") ?? .max,
+                          paths.firstIndex(of: "acp_prompt") ?? .max, "set before the first prompt")
+
+        // The session reports its lists in the mode it picked: the lists kept
+        // for the next draft show the mode a new session starts in.
+        let live = Self.grokOptionsJSON(model: "grok-4.5", mode: "auto")
+        factory.opened[0].push(MidTurnOptionsTests.event("\"type\": \"session_config_options\", \"config_options\": \(live)"))
+        let keptLists = await eventually {
+            self.store.catalog(serverKey: self.serverKey).agentOptions["grok"]?.configOptions
+                .first(where: { $0.id == "model" })?.kind.selectCurrentValue == "grok-4.5"
+        }
+        XCTAssertTrue(keptLists)
+        XCTAssertEqual(options.selectedConfig["mode"], "auto", "the session shows its own")
+        XCTAssertEqual(store.catalog(serverKey: serverKey).agentOptions["grok"]?.configOptions
+            .first(where: { $0.id == "mode" })?.kind.selectCurrentValue, "default")
+    }
+
     // MARK: - Existing sessions
 
     func testAnExistingSessionStillAppliesAPickToItsConnection() async {
