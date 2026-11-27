@@ -2068,7 +2068,8 @@ final class SessionDetailViewModel {
 
     /// A new session's options picked while its connect was on its way went
     /// with no connect: set them now, before the first prompt (the server
-    /// applies them in order).
+    /// applies them in order). So are the session-only ones picked before the
+    /// connect (Grok's permission mode), which no connect carries.
     private func applySelectorsPickedWhileConnecting(pickedBefore sent: SelectorPrefs, connectionID conn: String) async {
         let now = SelectorPrefsStore.prefs(for: agentTypeForUI)
         if let mode = now.modeId, mode != sent.modeId {
@@ -2076,6 +2077,9 @@ final class SessionDetailViewModel {
         }
         for (id, value) in (now.configValues ?? [:]).sorted(by: { $0.key < $1.key })
         where sent.configValues?[id] != value {
+            try? await client.setConfigOption(connectionId: conn, configId: id, valueId: value)
+        }
+        for (id, value) in agentOptions.takeSessionOnlyPicks().sorted(by: { $0.key < $1.key }) {
             try? await client.setConfigOption(connectionId: conn, configId: id, valueId: value)
         }
     }

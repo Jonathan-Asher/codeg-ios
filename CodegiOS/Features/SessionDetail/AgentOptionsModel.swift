@@ -35,6 +35,11 @@ import Observation
 /// once, a pick is saved as the agent's preference, which `acp_connect`
 /// carries, and with no saved lists the sheet says they come once the session
 /// connects (`.atConnect`), starting no agent unless asked to (`load()`).
+/// A session-only option (Grok's permission mode, see
+/// `SelectorPrefsStore.isSessionOnly`) is never saved as the agent's
+/// preference: a pick of it before the connect is set on the new connection,
+/// and the lists kept for the next draft show it on the value a new session
+/// starts with, not this session's pick.
 @MainActor
 @Observable
 final class AgentOptionsModel {
@@ -85,6 +90,17 @@ final class AgentOptionsModel {
     private(set) var selectedModeId: String?
     private(set) var selectedConfig: [String: String] = [:]   // configId → valueId
 
+    /// Session-only options (``SelectorPrefsStore/isSessionOnly(agent:configId:)``,
+    /// Grok's permission mode) picked while picks wait for the connect: the
+    /// connect can't carry them, so the owner sets them on the new connection
+    /// (``takeSessionOnlyPicks()``).
+    private(set) var sessionOnlyPicks: [String: String] = [:]
+    /// Each session-only option this session picked, with the value it showed
+    /// before the first pick. The lists kept for the next new session carry
+    /// that value, not the pick: a new session never starts in another
+    /// session's pick.
+    private var valueBeforeSessionOnlyPick: [String: String] = [:]
+
     /// Keys currently being applied (`modeKey` or a configId) so a row can spin.
     private(set) var applying: Set<String> = []
     /// The value each in-flight apply asked for, by key.
@@ -133,6 +149,8 @@ final class AgentOptionsModel {
             snapshot = nil
             selectedModeId = nil
             selectedConfig = [:]
+            sessionOnlyPicks = [:]
+            valueBeforeSessionOnlyPick = [:]
             phase = .idle
         }
         self.agentType = agentType
@@ -234,9 +252,39 @@ final class AgentOptionsModel {
     /// Keep `options` as the lists last seen for `agent` on this server (an
     /// agent with none is remembered here only).
     private func remember(_ options: AgentOptionsSnapshot, for agent: AgentType) {
+        let options = withoutSessionOnlyPicks(options)
         cache[agent] = options
         guard !options.isEmpty else { return }
         savedOptions?()?.save(options, for: agent)
+    }
+
+    /// `options` with each session-only option this session picked back on the
+    /// value it showed before the pick (see `valueBeforeSessionOnlyPick`).
+    private func withoutSessionOnlyPicks(_ options: AgentOptionsSnapshot) -> AgentOptionsSnapshot {
+        guard !valueBeforeSessionOnlyPick.isEmpty else { return options }
+        let configOptions = options.configOptions.map { option in
+            guard let before = valueBeforeSessionOnlyPick[option.id] else { return option }
+            return option.withCurrentValue(before)
+        }
+        return AgentOptionsSnapshot(modes: options.modes, configOptions: configOptions)
+    }
+
+    /// The session-only picks made before the connect (``sessionOnlyPicks``),
+    /// handed over once: the owner sets them on the connection it just made.
+    func takeSessionOnlyPicks() -> [String: String] {
+        defer { sessionOnlyPicks = [:] }
+        return sessionOnlyPicks
+    }
+
+    /// Note a pick of `optionId` when it is session-only, keeping the value it
+    /// showed before the first one. Returns whether it is session-only.
+    private func notePick(optionId: String, previous: String?) -> Bool {
+        guard let agent = sessionAgent?() ?? agentType,
+              SelectorPrefsStore.isSessionOnly(agent: agent, configId: optionId) else { return false }
+        if valueBeforeSessionOnlyPick[optionId] == nil, let previous {
+            valueBeforeSessionOnlyPick[optionId] = previous
+        }
+        return true
     }
 
     /// What the sheet shows as chosen for `agent`, once it showed its lists:
@@ -245,7 +293,10 @@ final class AgentOptionsModel {
     /// these, as the sheet says.
     func selectionsShown(for agent: AgentType) -> SelectorPrefs? {
         guard agentType == agent, phase == .loaded, let snapshot else { return nil }
-        let shownIDs = Set(snapshot.configOptions.map(\.id))
+        // A session-only option can't go with the connect: the server leaves
+        // it out of a new session's, and a pick of it is set after the connect.
+        let shownIDs = Set(snapshot.configOptions.map(\.id)
+            .filter { !SelectorPrefsStore.isSessionOnly(agent: agent, configId: $0) })
         let values = selectedConfig.filter { shownIDs.contains($0.key) }
         let showsModeList = snapshot.configOptions.isEmpty && !(snapshot.modes?.availableModes.isEmpty ?? true)
         return SelectorPrefs(modeId: showsModeList ? selectedModeId : nil,
@@ -331,7 +382,11 @@ final class AgentOptionsModel {
     func selectConfig(optionId: String, valueId: String) {
         if waitsForConnect {
             // Nothing to apply it to yet: the connect starts the session with it.
+            // A session-only option is set on the connection once it is made.
             guard selectedConfig[optionId] != valueId else { return }
+            if notePick(optionId: optionId, previous: selectedConfig[optionId]) {
+                sessionOnlyPicks[optionId] = valueId
+            }
             selectedConfig[optionId] = valueId
             if let agentType { SelectorPrefsStore.saveConfig(agent: agentType, configId: optionId, valueId: valueId) }
             onPickBeforeConnect?()
@@ -339,6 +394,7 @@ final class AgentOptionsModel {
         }
         guard selectedConfig[optionId] != valueId, canApply(optionId) else { return }
         let previous = selectedConfig[optionId]
+        _ = notePick(optionId: optionId, previous: previous)
         selectedConfig[optionId] = valueId   // optimistic (only after the guards pass)
         if let agentType { SelectorPrefsStore.saveConfig(agent: agentType, configId: optionId, valueId: valueId) }
         run(key: optionId, desired: valueId, previous: previous,
