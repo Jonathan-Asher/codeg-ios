@@ -27,6 +27,9 @@ final class SessionPresenceReporter {
     private var looking = false
     private var talking = false
     private var ready = false
+    /// The socket is up (again): the session catches up with what it may have
+    /// missed while it was down (the draft other devices typed, say).
+    var onReady: (@MainActor () -> Void)?
 
     /// At most 30 s apart, as the server wants; it drops reports after 90 s.
     static let heartbeatInterval: Duration = .seconds(25)
@@ -83,6 +86,7 @@ final class SessionPresenceReporter {
                     self.ready = true
                     self.report()
                     self.startHeartbeat()
+                    self.onReady?()
                 case .closed:
                     self.ready = false
                     self.stream = nil

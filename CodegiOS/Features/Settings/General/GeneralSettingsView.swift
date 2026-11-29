@@ -13,6 +13,8 @@ struct GeneralSettingsView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     /// Kept on this iPhone, as codeg web keeps it per browser.
     @AppStorage(MessageEditPreferences.keepOriginalKey) private var keepOriginalOnEdit = false
+    /// Kept on this iPhone too: each client decides whether it takes part.
+    @AppStorage(DraftSyncPreferences.enabledKey) private var syncDrafts = true
 
     init(client: CodegClient?) {
         _model = State(initialValue: GeneralSettingsModel(client: client))
@@ -48,6 +50,7 @@ struct GeneralSettingsView: View {
                     delegationSection
                     toolsSection
                     editingSection
+                    draftsSection
                 }
                 .padding(.horizontal, Theme.Layout.screenHMargin)
                 .padding(.top, 8)
@@ -121,6 +124,17 @@ struct GeneralSettingsView: View {
                 hint: "Editing a past message continues the same conversation from that point. Turn this on to also keep the version before the edit in the sidebar, named “… (before edit)”."
             ) {
                 toggle(get: { keepOriginalOnEdit }, set: { keepOriginalOnEdit = $0 })
+            }
+        }
+    }
+
+    private var draftsSection: some View {
+        EditorSection(title: "Drafts") {
+            settingRow(
+                "Sync drafts across devices",
+                hint: "Show what you type in a session’s message bar on this server’s other devices (codeg on the Mac, in a browser), and what they type here. Sending a message clears it everywhere. Attachments stay on this iPhone."
+            ) {
+                toggle(get: { syncDrafts }, set: { syncDrafts = $0 })
             }
         }
     }

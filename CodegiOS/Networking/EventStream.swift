@@ -504,7 +504,7 @@ final class EventStream: @unchecked Sendable {
 
     private func decode(_ data: Data) {
         let routed = Self.route(data)
-        if let global = routed.global, let handler = Self.globalEventHandler() {
+        if let global = routed.global, let handler = Self.globalEventHandler(for: global.channel) {
             handler(baseURL, global.channel, global.payload)
         }
         for frame in routed.frames { continuation.yield(frame) }
@@ -513,28 +513,34 @@ final class EventStream: @unchecked Sendable {
     // MARK: - App-wide events
 
     /// The legacy global events (`{channel, payload}`) handed to
-    /// ``setGlobalEventHandler(_:)`` from every socket; the rest of the
-    /// firehose is dropped. `app://pending-items` keeps "Waiting for you" and
-    /// the badge live.
-    static let forwardedChannels: Set<String> = ["app://pending-items"]
+    /// ``setGlobalEventHandler(_:channel:)`` from every socket; the rest of
+    /// the firehose is dropped. `app://pending-items` keeps "Waiting for you"
+    /// and the badge live; `conversation-draft://changed` brings the message
+    /// bar what was typed on the server's other clients (``DraftSyncCenter``).
+    static let forwardedChannels: Set<String> = [pendingItemsChannel, draftChangedChannel]
+    static let pendingItemsChannel = "app://pending-items"
+    static let draftChangedChannel = "conversation-draft://changed"
 
     /// Receives the forwarded events of every socket: the socket's server,
     /// the channel and the payload's JSON.
     typealias GlobalEventHandler = @Sendable (URL, String, Data) -> Void
 
     private static let handlerLock = NSLock()
-    nonisolated(unsafe) private static var storedHandler: GlobalEventHandler?
+    nonisolated(unsafe) private static var storedHandlers: [String: GlobalEventHandler] = [:]
 
-    static func setGlobalEventHandler(_ handler: GlobalEventHandler?) {
+    /// The handler for one forwarded channel (`app://pending-items` unless
+    /// said otherwise); nil removes it.
+    static func setGlobalEventHandler(_ handler: GlobalEventHandler?,
+                                      channel: String = EventStream.pendingItemsChannel) {
         handlerLock.lock()
-        storedHandler = handler
+        storedHandlers[channel] = handler
         handlerLock.unlock()
     }
 
-    private static func globalEventHandler() -> GlobalEventHandler? {
+    private static func globalEventHandler(for channel: String) -> GlobalEventHandler? {
         handlerLock.lock()
         defer { handlerLock.unlock() }
-        return storedHandler
+        return storedHandlers[channel]
     }
 
     /// The frames one text message carries: none (the legacy firehose, which
