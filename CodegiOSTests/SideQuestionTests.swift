@@ -26,6 +26,9 @@ final class SideQuestionTests: XCTestCase {
         let model = SessionDetailViewModel(client: server.client, conversationID: Fixtures.conversationID) { _ in
             factory.make()
         }
+        // Draft sync's own requests (a send clears the shared draft) would
+        // race the side questions these tests put in order.
+        model.draftSyncEnabled = { false }
         models.append(model)
         return model
     }
