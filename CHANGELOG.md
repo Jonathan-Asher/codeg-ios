@@ -12,6 +12,17 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Added
 
+- Drafts that follow you between devices (1.4.13, 2026-11-29). What you type
+  in a session's message bar is kept on its codeg server and shows in the
+  same session on the Mac (a local or remote window) and in a browser, and
+  what you type there shows here, live while the bar here is empty or
+  unchanged. If you have edits here the server hasn't seen, nothing is
+  overwritten: a banner says "Draft changed on <device>" with Use It and
+  Keep Mine. Sending a message, queueing one while the agent works, putting
+  it into the running turn or asking `/btw` clears the draft everywhere.
+  Text only: attachments stay on the iPhone, and a new session's draft is
+  shared from its first message on. Settings › General › Drafts turns it off
+  for this iPhone. Needs a codeg server with draft sync.
 - History pictures as previews, and codeg's session links (1.4.12,
   2026-11-20). With a codeg server that has them, a session's screenshots
   and other large pictures come as small previews: opening a session reads

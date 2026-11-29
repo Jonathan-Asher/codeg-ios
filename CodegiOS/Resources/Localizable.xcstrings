@@ -1,6 +1,126 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Draft changed on %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "草稿已在%@上更改"
+          }
+        }
+      }
+    },
+    "Draft cleared on %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "草稿已在%@上清空"
+          }
+        }
+      }
+    },
+    "a browser" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "浏览器"
+          }
+        }
+      }
+    },
+    "another iPhone" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "另一台 iPhone"
+          }
+        }
+      }
+    },
+    "another device" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "另一台设备"
+          }
+        }
+      }
+    },
+    "Use It" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用它"
+          }
+        }
+      }
+    },
+    "Keep Mine" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保留我的"
+          }
+        }
+      }
+    },
+    "Put the other device’s draft in the message bar" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将另一台设备的草稿放入输入栏"
+          }
+        }
+      }
+    },
+    "Keep what you typed here and share it instead" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保留你在这里输入的内容，改为共享它"
+          }
+        }
+      }
+    },
+    "Drafts" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "草稿"
+          }
+        }
+      }
+    },
+    "Sync drafts across devices" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跨设备同步草稿"
+          }
+        }
+      }
+    },
+    "Show what you type in a session’s message bar on this server’s other devices (codeg on the Mac, in a browser), and what they type here. Sending a message clears it everywhere. Attachments stay on this iPhone." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在本服务器的其他设备（Mac 上的 codeg、浏览器）上显示你在会话输入栏中输入的内容，并在这里显示它们输入的内容。发送消息后各处的草稿都会清空。附件只保留在这台 iPhone 上。"
+          }
+        }
+      }
+    },
     "Select Text" : {
       "localizations" : {
         "zh-Hans" : {

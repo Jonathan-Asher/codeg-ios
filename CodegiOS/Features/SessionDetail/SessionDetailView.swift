@@ -710,6 +710,17 @@ struct SessionDetailView: View {
                     .transition(.opacity)
                     .zIndex(1)
             }
+            // Another device changed the draft while this bar has edits the
+            // server hasn't seen: asked, never overwritten.
+            if let draftNotice = model.draftSyncNotice {
+                DraftChangedBanner(
+                    notice: draftNotice,
+                    onUseIt: { model.takeRemoteDraft() },
+                    onKeepMine: { model.keepLocalDraft() }
+                )
+                .padding(.horizontal, ComposeBar.sideMargin(focused: composeFocused))
+                .transition(.opacity)
+            }
             // `/btw` answers: a panel right above the bar on iPad, a sheet on
             // iPhone. Never part of the conversation.
             SideQuestionHost(model: model.sideQuestions,

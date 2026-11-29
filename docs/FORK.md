@@ -3064,6 +3064,54 @@ codeg's `web/image_previews.rs` (branch `feat/image-previews`).
   instance id learned by asking, a link without `server`, a missing session,
   an unknown server, an old server, and a link handed to the app).
 
+### Draft sync across devices (1.4.13)
+
+`Features/SessionDetail/DraftSync.swift` (`DraftSyncController`,
+`DraftSyncCenter`, `DraftSyncPreferences`), `DraftChangedBanner.swift`,
+`DraftSyncDevice.swift`, `Models/ConversationDraft.swift`,
+`Networking/CodegClient+Drafts.swift`, and the draft sync extension at the end
+of `SessionDetailViewModel`. codeg's desktop is the reference:
+`docs/draft-sync.md` (the wire contract), `src/lib/draft-sync.ts` (the same
+rules) and `conversation_draft_service.rs` on the server.
+
+- **What it does.** What is typed in an existing session's message bar is
+  saved to the server about 600 ms after typing pauses, and what the desk (a
+  local or remote window, a browser) types there shows here. Text only:
+  attachments stay on the iPhone, and a new session's draft is shared from
+  its first message on, not before.
+- **The endpoints.** `POST /api/get_conversation_draft {conversationId}` →
+  the draft or `null`. `POST /api/set_conversation_draft {conversationId,
+  text, baseRev, force, clientId, deviceId, deviceName, deviceKind:"ios"}` →
+  `{status: saved|unchanged|conflict, draft}`. A save names the revision it
+  was written against; `conflict` means another device saved meanwhile, and
+  `draft` is theirs. A send clears the draft with `force`.
+- **The event.** `conversation-draft://changed` carries the whole draft.
+  `EventStream.forwardedChannels` forwards it from every socket, so the
+  presence socket a session on screen keeps open brings it; handlers are now
+  per channel (`setGlobalEventHandler(_:channel:)`). `DraftSyncCenter` hands
+  it to the models that follow that conversation on that server.
+- **Applying.** Another device's draft goes into the bar live while the bar
+  is empty or still holds exactly what was last in sync. With edits the
+  server hasn't seen, nothing is overwritten: a banner above the bar says
+  "Draft changed on <device>" (or "Draft cleared on …" after a send there),
+  with Use It and Keep Mine; nothing is saved while it shows.
+- **Sending.** Send, a message queued while the agent works, Insert into
+  current turn and a `/btw` side question clear the draft everywhere. Talk
+  never touches the bar, so its spoken prompts are never drafts.
+- **When it looks again.** On opening, coming back to the front, and each
+  time the presence socket is (back) up, it reads the server's draft again.
+  A model kept suspended in `SessionModelStore` keeps its controller, so a
+  save that was on its way when the screen closed still lands.
+- **The setting.** Settings › General › Drafts › Sync drafts across devices,
+  on by default (`codeg.draftSync.enabled`). Off, the iPhone neither sends nor
+  takes drafts. A server without the endpoints (before codeg's draft sync)
+  just doesn't answer: nothing changes in the bar.
+- **Tests.** `DraftSyncTests`: the rules against a stand-in server that keeps
+  the draft as codeg does (saving, conflicts, Use It / Keep Mine, sends,
+  reconnects), the event's routing and the preference; they also build on
+  macOS with the command-line `swiftc`. `DraftSyncSessionTests`: a session
+  screen against a mock codeg server.
+
 ## Session lists
 
 The Chats folder cards, a folder's full list, Activity and Search share one

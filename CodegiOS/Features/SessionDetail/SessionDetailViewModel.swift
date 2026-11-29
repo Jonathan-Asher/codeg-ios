@@ -288,8 +288,34 @@ final class SessionDetailViewModel {
     /// The request's message-box text (``NewSessionRequest/prefill``) is in.
     @ObservationIgnored private var prefillApplied = false
 
-    /// Compose-bar text.
-    var draft: String = ""
+    /// Compose-bar text. What the user types here is shared with the
+    /// server's other clients (``DraftSyncController``).
+    var draft: String = "" {
+        didSet {
+            guard draft != oldValue, !applyingRemoteDraft else { return }
+            draftTextChanged()
+        }
+    }
+
+    // MARK: - Draft sync (the extension at the end of this file)
+
+    /// Shares the message bar's draft of this conversation with the server's
+    /// other clients, while "Sync drafts across devices" is on.
+    @ObservationIgnored var draftSync: DraftSyncController?
+    /// Another device changed the draft while the bar has edits the server
+    /// hasn't seen: "Draft changed on <device>".
+    var draftSyncNotice: DraftSyncController.Notice?
+    /// True while another device's draft is written into the bar: that is not
+    /// the user typing.
+    @ObservationIgnored var applyingRemoteDraft = false
+    /// Whether this iPhone takes part (tests set it).
+    @ObservationIgnored var draftSyncEnabled: @MainActor () -> Bool = { DraftSyncPreferences.isEnabled() }
+    /// Who this iPhone is to the other clients (tests set it).
+    @ObservationIgnored var draftSyncIdentity: @MainActor () -> DraftSyncController.Identity = {
+        DraftSyncController.Identity(clientID: "ios-" + UUID().uuidString.lowercased(),
+                                     deviceID: DraftSyncPreferences.deviceID(),
+                                     deviceName: DraftSyncPreferences.deviceName())
+    }
 
     /// Images staged for the next prompt (added via the "+" menu). Cleared when
     /// the optimistic turn is posted; restored if that send is rolled back.
@@ -738,6 +764,9 @@ final class SessionDetailViewModel {
             SideQuestionModel.Target(connectionId: self?.connectionID, conversationId: self?.conversationID)
         }
         sideQuestions.onUnsupported = { [weak self] question in self?.sideQuestionRefused(question) }
+        // The presence socket carries the draft events while the session is
+        // on screen: once it is (back) up, catch up with what was missed.
+        presenceReporter.onReady = { [weak self] in self?.reattachDraftSync() }
         connectivityObservation = self.connectivity.observe { [weak self] event in
             self?.connectivityChanged(event)
         }
@@ -880,11 +909,13 @@ final class SessionDetailViewModel {
                 openedFromCache = true
                 // Where it opens (the latest message, or where the reader
                 // left it) is the screen's call: `restoreDecision(screen:)`.
+                startDraftSyncIfNeeded()
                 await syncExisting(id: id, stickToBottom: false, overlap: TranscriptSync.reopenOverlap)
                 return
             }
             if phase != .loaded { phase = .loading }
             await syncExisting(id: id, stickToBottom: true)
+            startDraftSyncIfNeeded()
 
         case .new(let request):
             // A blank draft: show the composer immediately, then populate the
@@ -1026,6 +1057,8 @@ final class SessionDetailViewModel {
     func refreshOnForeground() async {
         // A "Not sent" message goes again now that the app is back.
         defer { scheduleUnsentResend() }
+        // The draft may have moved on on another device meanwhile.
+        reattachDraftSync()
         guard case .existing(let id) = mode, phase == .loaded else { return }
         // A send still attaching its stream owns its recovery (its handshake
         // opens a fresh socket); discarding the live state here would cancel it
@@ -1726,6 +1759,7 @@ final class SessionDetailViewModel {
         if fromComposer {
             draft = ""
             attachments = []
+            draftWentOut()
         }
 
         // 2) Live assistant placeholder.
@@ -2163,6 +2197,8 @@ final class SessionDetailViewModel {
         restoredOutboxFor = id
         persistOutbox()
         presenceReporter.update(conversationID: id, looking: isOnScreen, talking: isTalking)
+        // A new session's draft is shared from its first message on.
+        startDraftSyncIfNeeded()
         currentBranch = folder?.gitBranch
         // Refresh this app's own session list so the new row shows there too.
         notifyConversationsChanged()
@@ -2986,6 +3022,7 @@ final class SessionDetailViewModel {
         guard conversationID == nil else { return }
         conversationID = id
         presenceReporter.update(conversationID: id, looking: isOnScreen, talking: isTalking)
+        startDraftSyncIfNeeded()
         Task { [weak self] in
             guard let self else { return }
             guard let detail = try? await self.client.conversationDetail(id: id, window: .tail(1)),
@@ -3079,6 +3116,8 @@ final class SessionDetailViewModel {
         } else if let createdID = draftCreatedConversationID {
             draftCreatedConversationID = nil
             conversationID = nil
+            // Back to a draft with no conversation: nothing to share.
+            stopDraftSync()
             summary = nil
             sessionStats = nil
             Task { [weak self] in
@@ -3710,6 +3749,7 @@ final class SessionDetailViewModel {
             notice = nil
         }
         draft = ""
+        draftWentOut()
         if command.question.isEmpty {
             sideQuestions.reopen()
         } else {
@@ -3791,6 +3831,7 @@ final class SessionDetailViewModel {
         }
         draft = ""
         attachments = []
+        draftWentOut()
         let clientMessageID = Self.newClientMessageID()
         trackInFlight(clientMessageID: clientMessageID, text: text, attachments: sending)
         Task { [weak self] in
@@ -3813,6 +3854,8 @@ final class SessionDetailViewModel {
                                             holdUntilTurnEnd: holdUntilTurnEnd))
         draft = ""
         attachments = []
+        // Queued counts as sent: the draft clears everywhere.
+        draftWentOut()
         // Idle after all (the turn ended while typing): send it now.
         if !isInFlight { sendNextQueued() }
     }
@@ -5480,5 +5523,106 @@ final class SessionDetailViewModel {
     private static func describe(_ error: Error) -> String {
         if let api = error as? APIError { return api.errorDescription ?? "\(api)" }
         return error.localizedDescription
+    }
+}
+
+// MARK: - Draft sync
+
+extension SessionDetailViewModel {
+    /// Follow this conversation's shared draft (``DraftSyncController``) once
+    /// the conversation exists and "Sync drafts across devices" is on.
+    func startDraftSyncIfNeeded() {
+        guard draftSync == nil, phase == .loaded, draftSyncEnabled(), let id = conversationID else { return }
+        DraftSyncCenter.shared.forwardEvents()
+        let client = self.client
+        let controller = DraftSyncController(
+            conversationID: id,
+            identity: draftSyncIdentity(),
+            load: { id in try await client.conversationDraft(conversationId: id) },
+            save: { body in try await client.saveConversationDraft(body) },
+            readLocal: { [weak self] in
+                guard let self, self.phase == .loaded else { return nil }
+                return self.draft
+            },
+            applyRemote: { [weak self] remote in self?.applyRemoteDraft(remote) }
+        )
+        controller.onNotice = { [weak self] notice in self?.draftSyncNotice = notice }
+        draftSync = controller
+        DraftSyncCenter.shared.register(controller, baseURL: client.baseURL)
+        Task { await controller.attach() }
+    }
+
+    /// Stop following it: the setting went off, or the conversation is gone.
+    func stopDraftSync() {
+        guard let controller = draftSync else { return }
+        controller.dispose()
+        DraftSyncCenter.shared.unregister(controller, baseURL: client.baseURL)
+        draftSync = nil
+        draftSyncNotice = nil
+    }
+
+    /// Look at the server's draft again: the app is back in front, or the
+    /// presence socket is back up. Starts or stops following it as the setting
+    /// now says.
+    func reattachDraftSync() {
+        guard draftSyncEnabled() else {
+            stopDraftSync()
+            return
+        }
+        guard let controller = draftSync else {
+            startDraftSyncIfNeeded()
+            return
+        }
+        // Also a first look that failed (offline) gets another go.
+        Task { await controller.attach() }
+    }
+
+    /// The user changed the message bar.
+    func draftTextChanged() {
+        guard draftSyncEnabled() else {
+            stopDraftSync()
+            return
+        }
+        guard let controller = draftSync else {
+            startDraftSyncIfNeeded()
+            return
+        }
+        controller.localChanged()
+    }
+
+    /// The bar's text went (sent, queued, into the turn, a side question): the
+    /// draft clears on every device.
+    func draftWentOut() {
+        draftSync?.sent()
+    }
+
+    /// Use It on "Draft changed on <device>".
+    func takeRemoteDraft() {
+        draftSync?.takeRemote()
+    }
+
+    /// Keep Mine on "Draft changed on <device>".
+    func keepLocalDraft() {
+        draftSync?.keepLocal()
+    }
+
+    private func applyRemoteDraft(_ remote: ConversationDraft) {
+        applyingRemoteDraft = true
+        draft = remote.text
+        applyingRemoteDraft = false
+    }
+}
+
+extension DraftSyncCenter {
+    /// Have every event socket of the app hand `conversation-draft://changed`
+    /// here (once).
+    func forwardEvents() {
+        guard !isForwarding else { return }
+        isForwarding = true
+        EventStream.setGlobalEventHandler({ baseURL, channel, payload in
+            Task { @MainActor in
+                DraftSyncCenter.shared.receive(channel: channel, payload: payload, from: baseURL)
+            }
+        }, channel: EventStream.draftChangedChannel)
     }
 }
