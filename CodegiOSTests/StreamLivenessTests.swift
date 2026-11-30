@@ -3,8 +3,10 @@ import XCTest
 
 /// The event socket's liveness checks (1.3.23): the pong deadline, the health
 /// probe that tells a slow server from a dead link, the open timeout and a
-/// network change that checks the socket instead of dropping it. The rules on
-/// their own, then ``EventStream`` on a scripted socket and a manual clock.
+/// network change that checks the socket instead of dropping it, then drops
+/// it unprobed when it doesn't answer. The rules on their own, then
+/// ``EventStream`` on a scripted socket and a manual clock, with the server's
+/// ``ServerReachability``.
 final class StreamLivenessTests: XCTestCase {
 
     // MARK: - The rules
@@ -22,14 +24,14 @@ final class StreamLivenessTests: XCTestCase {
         var live = StreamLiveness(now: 0)
         XCTAssertEqual(live.nextCheckAt(), 10, "opening: the ready frame is due within 10 s")
         live.onInbound(now: 1, isPong: false)
-        XCTAssertEqual(live.nextCheckAt(), 21, "idle: a ping after 20 s of quiet")
+        XCTAssertEqual(live.nextCheckAt(), 13, "idle: a ping after 12 s of quiet")
         live.streaming = true
         XCTAssertEqual(live.nextCheckAt(), 6, "a turn streaming: after 5 s")
         XCTAssertEqual(live.onCheck(now: 6), .ping)
-        XCTAssertEqual(live.nextCheckAt(), 14, "the pong is due within 8 s")
-        XCTAssertEqual(live.onCheck(now: 13.9), .wait)
-        XCTAssertEqual(live.onCheck(now: 14), .probe)
-        XCTAssertEqual(live.onProbeResult(now: 14.3, outcome: .unreachable, elapsed: 0.3), .dead)
+        XCTAssertEqual(live.nextCheckAt(), 12, "the pong is due within 6 s")
+        XCTAssertEqual(live.onCheck(now: 11.9), .wait)
+        XCTAssertEqual(live.onCheck(now: 12), .probe)
+        XCTAssertEqual(live.onProbeResult(now: 12.3, outcome: .unreachable, elapsed: 0.3), .dead)
     }
 
     func testAServerThatAnswersTheProbeKeepsItsSocketTwiceAtMost() {
@@ -37,33 +39,60 @@ final class StreamLivenessTests: XCTestCase {
         live.onInbound(now: 0, isPong: false)
         live.streaming = true
         XCTAssertEqual(live.onCheck(now: 5), .ping)
-        XCTAssertEqual(live.onCheck(now: 13), .probe)
-        XCTAssertEqual(live.onProbeResult(now: 13.5, outcome: .alive, elapsed: 0.5), .extend)
-        XCTAssertEqual(live.onCheck(now: 21.4), .wait)
-        XCTAssertEqual(live.onCheck(now: 21.5), .probe)
-        XCTAssertEqual(live.onProbeResult(now: 22, outcome: .alive, elapsed: 0.5), .extend)
-        XCTAssertEqual(live.onCheck(now: 30), .dead, "after two extensions the socket goes")
+        XCTAssertEqual(live.onCheck(now: 11), .probe)
+        XCTAssertEqual(live.onProbeResult(now: 11.5, outcome: .alive, elapsed: 0.5), .extend)
+        XCTAssertEqual(live.onCheck(now: 17.4), .wait)
+        XCTAssertEqual(live.onCheck(now: 17.5), .probe)
+        XCTAssertEqual(live.onProbeResult(now: 18, outcome: .alive, elapsed: 0.5), .extend)
+        XCTAssertEqual(live.onCheck(now: 24), .dead, "after two extensions the socket goes")
     }
 
     func testAnyFrameSettlesThePingAndAPongIsARoundTrip() {
         var live = StreamLiveness(now: 0)
         live.onInbound(now: 0, isPong: false)
-        XCTAssertEqual(live.onCheck(now: 20), .ping)
-        live.onInbound(now: 21, isPong: false)
+        XCTAssertEqual(live.onCheck(now: 12), .ping)
+        live.onInbound(now: 13, isPong: false)
         XCTAssertFalse(live.pingOutstanding)
-        XCTAssertEqual(live.onCheck(now: 30), .wait)
-        XCTAssertEqual(live.onCheck(now: 41), .ping)
-        live.onInbound(now: 42.5, isPong: true)
+        XCTAssertEqual(live.onCheck(now: 20), .wait)
+        XCTAssertEqual(live.onCheck(now: 25), .ping)
+        live.onInbound(now: 26.5, isPong: true)
         XCTAssertEqual(live.samples, [1.5])
     }
 
-    func testANetworkChangeChecksTheSocketWithinFourSeconds() {
+    func testANetworkChangeChecksTheSocketWithinFourSecondsThenDropsItUnprobed() {
         var live = StreamLiveness(now: 0)
         live.onInbound(now: 0, isPong: false)
         XCTAssertTrue(live.onWake(now: 3), "a ping goes at once")
         XCTAssertEqual(live.nextCheckAt(), 7)
         XCTAssertFalse(live.onWake(now: 4), "one just sent keeps its deadline")
-        XCTAssertEqual(live.onCheck(now: 7), .probe)
+        XCTAssertEqual(live.onCheck(now: 6.9), .wait)
+        XCTAssertEqual(live.onCheck(now: 7), .dead,
+                       "no probe: a new connection answering says nothing about this one")
+    }
+
+    func testAPingJustSentOrAnOpeningSocketIsHeldToTheWakeDeadline() {
+        var live = StreamLiveness(now: 0)
+        live.onInbound(now: 0, isPong: false)
+        XCTAssertEqual(live.onCheck(now: 12), .ping)
+        XCTAssertFalse(live.onWake(now: 13), "the ping sent a second ago stands")
+        XCTAssertEqual(live.nextCheckAt(), 17, "with the wake deadline")
+        XCTAssertEqual(live.onCheck(now: 17), .dead)
+
+        var opening = StreamLiveness(now: 0)
+        XCTAssertFalse(opening.onWake(now: 2))
+        XCTAssertEqual(opening.nextCheckAt(), 6, "opening: the ready frame is due within 4 s now")
+        XCTAssertEqual(opening.onCheck(now: 6), .dead)
+    }
+
+    func testAnAnsweredSocketAfterANetworkChangeGoesBackToItsHeartbeat() {
+        var live = StreamLiveness(now: 0)
+        live.onInbound(now: 0, isPong: false)
+        XCTAssertTrue(live.onWake(now: 3))
+        live.onInbound(now: 3.2, isPong: true)
+        XCTAssertFalse(live.pingOutstanding)
+        XCTAssertEqual(live.nextCheckAt(), 15.2, "the next ping after 12 s of quiet")
+        XCTAssertEqual(live.onCheck(now: 15.2), .ping)
+        XCTAssertEqual(live.onCheck(now: 21.2), .probe, "a missed pong is probed again, as usual")
     }
 
     func testASocketThatNeverOpensIsProbedAfterTenSeconds() {
@@ -228,7 +257,7 @@ final class StreamLivenessTests: XCTestCase {
 
         clock.advance(by: 5)
         XCTAssertEqual(socket.pingCount, 1, "a ping after 5 s of quiet while a turn streams")
-        clock.advance(by: 7.9)
+        clock.advance(by: 5.9)
         XCTAssertEqual(probes.value, 0)
         XCTAssertNil(log.closedReason)
 
@@ -284,29 +313,78 @@ final class StreamLivenessTests: XCTestCase {
 
     func testANetworkChangeChecksTheSocketWithinFourSeconds() async {
         let probes = Counter()
-        let (stream, socket, clock, log) = makeStream { probes.increment(); return .unreachable }
+        let (stream, socket, clock, log) = makeStream { probes.increment(); return .alive }
         stream.start()
         socket.deliver(readyFrame)
         stream.checkLink()
         XCTAssertEqual(socket.pingCount, 1, "pinged at once, not dropped")
         clock.advance(by: 3.9)
-        XCTAssertEqual(probes.value, 0)
+        XCTAssertNil(log.closedReason)
         clock.advance(by: 0.2)
         let closed = await waitFor { log.closedReason != nil }
-        XCTAssertTrue(closed)
-        XCTAssertEqual(probes.value, 1)
+        XCTAssertTrue(closed, "no pong within 4 s of the change: closed for a new one")
+        XCTAssertEqual(probes.value, 0, "at once: a server that answers a probe says nothing about this socket")
+        XCTAssertTrue(socket.isCancelled)
     }
 
     func testAPingThatFailsEndsTheStreamAtOnce() async {
         let (stream, socket, clock, log) = makeStream { .alive }
         stream.start()
         socket.deliver(readyFrame)
-        clock.advance(by: 20)
+        clock.advance(by: 12)
         XCTAssertEqual(socket.pingCount, 1)
         socket.answerPings(error: URLError(.networkConnectionLost))
         let closed = await waitFor { log.closedReason != nil }
         XCTAssertTrue(closed)
         XCTAssertTrue(socket.isCancelled)
+    }
+
+    // MARK: - The server's reachability
+
+    func testFramesAndPongsTellTheServerItAnswers() async {
+        let socket = FakeSocket()
+        let clock = ManualClock()
+        let reachability = ServerReachability(serverName: "Box", clock: clock, probe: { nil })
+        let stream = EventStream(baseURL: URL(string: "http://box.test")!, token: "t",
+                                 makeSocket: { _, _ in socket }, clock: clock,
+                                 probe: EventStream.healthProbe(through: reachability),
+                                 reachability: reachability)
+        _ = await reachability.probe()
+        XCTAssertEqual(reachability.verdict, .unreachable)
+        stream.start()
+        socket.deliver(readyFrame)
+        XCTAssertEqual(reachability.verdict, .reachable, "a frame is an answer")
+
+        _ = await reachability.probe()
+        XCTAssertEqual(reachability.verdict, .unreachable)
+        clock.advance(by: 12)
+        XCTAssertEqual(socket.pingCount, 1)
+        socket.answerPings()
+        XCTAssertEqual(reachability.verdict, .reachable, "so is a pong")
+        stream.close()
+    }
+
+    func testALatePongAsksTheServersSharedProbeAndItsVerdictCountsForAll() async {
+        let socket = FakeSocket()
+        let clock = ManualClock()
+        let probes = Counter()
+        let reachability = ServerReachability(serverName: "Box", clock: clock,
+                                              probe: { probes.increment(); return nil })
+        let stream = EventStream(baseURL: URL(string: "http://box.test")!, token: "t",
+                                 makeSocket: { _, _ in socket }, clock: clock,
+                                 probe: EventStream.healthProbe(through: reachability),
+                                 reachability: reachability)
+        let log = FrameLog(stream)
+        stream.start()
+        socket.deliver(readyFrame)
+        clock.advance(by: 12)
+        XCTAssertEqual(socket.pingCount, 1)
+        clock.advance(by: 6)
+        let closed = await waitFor { log.closedReason != nil }
+        XCTAssertTrue(closed)
+        XCTAssertEqual(log.closedReason, EventStream.noAnswerReason)
+        XCTAssertEqual(probes.value, 1)
+        XCTAssertEqual(reachability.verdict, .unreachable, "what the probe found holds for the server")
     }
 
     func testAClosedStreamStopsChecking() {

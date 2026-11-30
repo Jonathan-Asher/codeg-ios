@@ -676,7 +676,8 @@ struct SessionDetailView: View {
                     canSendNow: !model.isInFlight || model.canInsertIntoTurn,
                     onSendNow: { model.sendQueuedNow($0) },
                     onEdit: { model.editQueued($0) },
-                    onRemove: { model.removeQueued($0) }
+                    onRemove: { model.removeQueued($0) },
+                    unreachableServer: model.unreachableServerName
                 )
                 .equatable()
                 .padding(.horizontal, ComposeBar.sideMargin(focused: composeFocused))

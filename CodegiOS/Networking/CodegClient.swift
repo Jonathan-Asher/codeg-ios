@@ -537,6 +537,8 @@ struct CodegClient: Sendable {
         guard let http = response as? HTTPURLResponse else {
             throw APIError.transport("Malformed response")
         }
+        // An answer of any status: the server can be reached.
+        ServerReachability.noteAnswer(from: baseURL)
         return (http.statusCode, data)
     }
 

@@ -11,7 +11,7 @@ final class ServerStore {
 
     private let defaults: UserDefaults
     private let storageKey = ServerStore.storageKey
-    static let storageKey = "codeg.servers.v1"
+    nonisolated static let storageKey = "codeg.servers.v1"
 
     /// Called after any change to the saved servers or their tokens (the app
     /// drops cached transcripts of an endpoint or token that is gone).
@@ -30,6 +30,19 @@ final class ServerStore {
     /// window's store last saved it.
     static func persistedServers(defaults: UserDefaults = .standard) -> [ServerProfile] {
         load(from: defaults, key: storageKey)
+    }
+
+    /// The name the server at `baseURL` is saved under, for messages such as
+    /// "Can't reach Box": its address when it has no name, "the server" when
+    /// it isn't saved. Reads the saved list; callable from anywhere.
+    nonisolated static func savedName(for baseURL: URL, defaults: UserDefaults = .standard) -> String {
+        let saved = defaults.data(forKey: storageKey)
+            .flatMap { try? JSONDecoder().decode([ServerProfile].self, from: $0) } ?? []
+        guard let profile = saved.first(where: { $0.baseURL?.absoluteString == baseURL.absoluteString }) else {
+            return "the server"
+        }
+        let name = profile.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? profile.displayHost : name
     }
 
     /// A client for `profile` from its persisted token (see `client(for:)`).

@@ -1751,19 +1751,22 @@ path changed (still online, over another kind of interface).
 
 `Networking/StreamLiveness.swift` (pure), driven by `EventStream`:
 
-- a ping after 5 s of quiet while a turn streams on screen, 20 s
-  otherwise;
-- the pong is due within `clamp(3 × p95, 8 s, 30 s)`, the p95 over recent
-  pong delays and probe durations; any frame settles a ping;
-- a late pong triggers `POST /api/health` on a session that doesn't wait
-  for connectivity: an answer keeps the socket and extends the deadline
-  (twice at most), no answer ends the stream with `.closed`;
+- a ping after 5 s of quiet while a turn streams on screen, 12 s
+  otherwise (20 s before the reachability work below);
+- the pong is due within `clamp(3 × p95, 6 s, 30 s)` (8 s floor before),
+  the p95 over recent pong delays and probe durations; any frame settles a
+  ping;
+- a late pong triggers `POST /api/health` (the server's shared reachability
+  probe since then, below): an answer keeps the socket and extends the
+  deadline (twice at most), no answer ends the stream with `.closed`;
 - a new socket must hear its ready frame within 10 s, behind the same
   probe, since a connect to a tailnet address whose machine is off can
   hang;
 - a network change, or the network back, checks the open socket with a
   4 s deadline instead of dropping it: the Tailscale-tunnelled connection
-  often survives a switch.
+  often survives a switch. Since the reachability work, a socket that
+  misses that deadline is closed at once, with no probe: a new connection
+  answering says nothing about this one.
 
 Before 1.3.23 the ping had no deadline, so a half-open socket lived until
 TCP gave up.
@@ -1808,6 +1811,76 @@ a server that stays away, a connection the server let go).
 - The server-identity check and the wipe rules: sign-out, a 401, 14 days
   without reaching the server (Phase 3).
 - Searching saved copies offline (Phase 4).
+
+### A server that doesn't answer: one-way links (2026-11-30)
+
+`Networking/ServerReachability.swift` (`ReachabilityRules`, pure, and
+`ServerReachability`), with `EventStream`, `StreamLiveness`,
+`SessionDetailViewModel` (the send, the queue, the socket's reconnect) and
+`DictationRefine`.
+
+- **The problem.** On mobile data, with the Mac off the iPhone's hotspot,
+  the Tailscale link to the box went one-way for minutes: the phone's
+  packets reached the box, its replies never came back (the box showed the
+  phone's connections in `SYN_RCVD`, send queues growing, up to 17
+  connection attempts at once). Sending, the live stream and dictation
+  clean-up stopped together, and the app said nothing: a send hung on
+  `CodegClient`'s 30 s request and 120 s resource timeouts
+  (`waitsForConnectivity`), then came back as "Not sent", and its resend
+  backed off to 30 s, unaware the link had recovered. The path monitor saw
+  nothing, since the path never changed.
+- **Only round trips count.** One `ServerReachability` per server
+  (`ServerReachability.shared(baseURL:token:)`), told of every answer: any
+  HTTP response of any status (`CodegClient.exchange`), every socket frame
+  and pong (`EventStream`). A slow answer is an answer: an agent spawning
+  or a long turn is never "unreachable".
+- **Watched requests.** A send (connect, attach, prompt), a message into
+  the running turn and the dictation clean-up calls run under
+  `guarded(_:)`. Heard nothing for 3 s since it started (or for 5 s since
+  the server last answered during it), the server is probed:
+  `POST /api/health` on a URL session of its own with `Connection: close`
+  and no waiting for connectivity, so a pooled connection that died can't
+  answer for it. No answer within 5 s: the server is unreachable, the
+  request is cancelled and fails with `ServerUnreachableError`, so about
+  8 s after a send began instead of 30 s to minutes. A probe that went
+  unanswered less than 2 s ago fails a new request at once; an older
+  verdict is probed first. One probe at a time per server.
+- **The message.** It goes back to the head of the queue as "Not sent"
+  (`SendFailure` reason `network`, so outbox files stay readable by builds
+  without this), and the row says "Not sent · Can't reach Box — will send
+  when it's back" while the server is unreachable (the name it is saved
+  under, `ServerStore.savedName(for:)`). Its resend waits for the server
+  (`waitUntilReachable`, which probes after 1, 2, 3 and then every 5 s,
+  plus the 5 s probe itself) and goes the moment it answers, with no
+  backoff, under the same client message id: the server answers a prompt
+  it already took as a duplicate, or the attach shows it running
+  (`promptWasAccepted`), so it never runs twice. A message sent from the
+  message bar while one waits to go again queues behind it, and the waiting
+  one is tried at once. The capsule says "Reconnecting…", then "Offline",
+  while the session screen's server is unreachable.
+- **The socket.** Idle pings every 12 s (5 s while a turn streams), pong
+  floor 6 s, the late-pong probe is the server's shared one; the server
+  pings every 30 s and closes a socket after 60 s of silence
+  (`ws_liveness.rs`), so the two don't fight. A dropped socket opens no new
+  one while the server is unreachable (no attempt is counted) and opens one
+  the moment it answers. Talk's idle watch waits the same way.
+- **Network changes and coming back.** A path change or the network back
+  re-probes a server something waits for at once (and forgets the old
+  path's answers); the app coming to the front does the same for every
+  server (`ServerReachability.appBecameActive()`, from `RootView`).
+- **Dictation.** Both clean-up calls are watched; a server known not to
+  answer skips the clean-up at once: "Can't reach Box. Kept as spoken."
+- **Not changed.** The server, the list pulse and the other screens'
+  requests (they still time out on their own).
+- **Tests.** `ServerReachabilityTests` (the rules; a watched request on a
+  stepped clock: given up at 8 s, a slow server left alone, an answer from
+  anywhere, failing at once, the probes while waiting, a network change,
+  one probe at a time, observers; a shared read given up), the reachability
+  cases in `StreamLivenessTests`, `UnreachableServerTests` (the session
+  screen against the mock server: Not sent within seconds, the resend under
+  the same id answered as a duplicate, the order of a message written
+  meanwhile, failing at once, a dropped socket that waits for the server)
+  and two cases in `DictationRefineTests`.
 
 ### Expired questions, paused and delivered sub-agents (1.3.24)
 

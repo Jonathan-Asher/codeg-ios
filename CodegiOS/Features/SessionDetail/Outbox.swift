@@ -50,6 +50,10 @@ struct SendFailure: Hashable, Codable, Sendable {
     static func classify(_ error: Error) -> Reason {
         // The session's history is gone: no attempt can get it through.
         if HistoryUnavailableError.matches(error) { return .rejected }
+        // The server didn't answer (``ServerReachability``). A network failure
+        // like any other: stored the same way, so the outbox stays readable
+        // by builds that predate it.
+        if error is ServerUnreachableError { return .network }
         if let api = error as? APIError {
             switch api {
             case .transport(let detail):
@@ -84,6 +88,19 @@ struct SendFailure: Hashable, Codable, Sendable {
             return min(6 * 3600, max(5, retryAt.timeIntervalSinceNow + 5))
         }
         return attempts <= 0 ? 0 : min(30, pow(2, Double(attempts - 1)))
+    }
+
+    /// What the queued row says after "Not sent" while `server` (its name)
+    /// is known not to answer: a message that goes again by itself waits for
+    /// it, and goes the moment it answers. Otherwise ``label``.
+    func label(unreachableServer server: String?) -> String {
+        guard let server, autoRetry else { return label }
+        switch reason {
+        case .network, .timeout, .connection, .interrupted, .server:
+            return "Can't reach \(server) — will send when it's back"
+        case .unauthorized, .rejected, .poolExhausted:
+            return label
+        }
     }
 
     /// What the queued row says after "Not sent".

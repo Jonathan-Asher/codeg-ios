@@ -292,19 +292,37 @@ protocol DictationRefineTransport: Sendable {
     var refineServerKey: String { get }
     func dictationRefineSettings() async throws -> DictationRefineSettings
     func refineDictation(_ request: DictationRefineRequest) async throws -> DictationRefineResult
+    /// The server's name while it is known not to answer (see
+    /// ``ServerReachability``): clean-up is skipped at once. Nil otherwise.
+    var unreachableServerName: String? { get }
+}
+
+extension DictationRefineTransport {
+    var unreachableServerName: String? { nil }
 }
 
 extension CodegClient: DictationRefineTransport {
     var refineServerKey: String { baseURL.absoluteString }
 
+    var unreachableServerName: String? {
+        guard let reachability = ServerReachability.shared(for: self), reachability.verdict == .unreachable
+        else { return nil }
+        return reachability.serverName
+    }
+
+    // Both watched (`whileServerAnswers`): a server that doesn't answer ends
+    // them within seconds with `ServerUnreachableError`, rather than when the
+    // request times out.
     func dictationRefineSettings() async throws -> DictationRefineSettings {
-        try await postJSON(DictationRefineWire.settingsCommand, EmptyBody(), session: Self.readSession)
+        try await whileServerAnswers {
+            try await self.postJSON(DictationRefineWire.settingsCommand, EmptyBody(), session: Self.readSession)
+        }
     }
 
     func refineDictation(_ request: DictationRefineRequest) async throws -> DictationRefineResult {
         let body: Data
         do { body = try request.jsonBody() } catch { throw APIError.decoding(String(describing: error)) }
-        let data = try await send(DictationRefineWire.refineCommand, rawBody: body)
+        let data = try await whileServerAnswers { try await self.send(DictationRefineWire.refineCommand, rawBody: body) }
         do { return try CodegJSON.decoder.decode(DictationRefineResult.self, from: data) }
         catch { throw APIError.decoding(String(describing: error)) }
     }
@@ -385,6 +403,9 @@ enum DictationRefineFallback: Equatable, Sendable {
     /// The server rejected the clean-up's answer and kept the words exactly
     /// as spoken (`keptOriginal`).
     case rejected
+    /// The server (named as saved) didn't answer: found within seconds, or
+    /// known already, instead of waiting out the timeout.
+    case unreachable(String)
 }
 
 /// The text to insert, and what happened to it.
@@ -416,6 +437,8 @@ struct DictationRefineOutcome: Equatable, Sendable {
             return "\(what) failed: \(message). Kept as spoken."
         case .rejected:
             return String(localized: "Kept as spoken")
+        case .unreachable(let server):
+            return "Can't reach \(server). Kept as spoken."
         }
     }
 }
@@ -474,6 +497,10 @@ struct TranscriptPostProcessor: Sendable {
         case .unknown: break
         }
         if Task.isCancelled { return kept(.skipped) }
+        // Known not to answer (the settings request above, or the one made
+        // when the recording started, just found out): the words are kept at
+        // once rather than after a wait.
+        if let server = transport.unreachableServerName { return kept(.unreachable(server)) }
         do {
             let result = try await transport.refineDictation(
                 DictationRefineRequest(text: text, mode: mode, sourceLanguage: sourceLanguage, provider: provider))
@@ -487,6 +514,8 @@ struct TranscriptPostProcessor: Sendable {
                 mode: mode)
         } catch is CancellationError {
             return kept(.skipped)
+        } catch let unreachable as ServerUnreachableError {
+            return kept(.unreachable(unreachable.serverName))
         } catch {
             if DictationRefineWire.isNotAvailable(error) {
                 await cache.record(.notAvailable, for: transport.refineServerKey)

@@ -158,7 +158,11 @@ struct RootView: View {
         // kept: it ended offline, or iOS suspended the app before they went.
         .onChange(of: scenePhase, initial: true) { _, phase in
             LinkStatus.shared.setVisible(phase == .active)
-            if phase == .active { TalkReportStore.sendAllKeptSoon() }
+            if phase == .active {
+                TalkReportStore.sendAllKeptSoon()
+                // A server that didn't answer before is asked again now.
+                ServerReachability.appBecameActive()
+            }
         }
     }
 

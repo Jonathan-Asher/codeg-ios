@@ -694,6 +694,26 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Fixed
 
+- A server that doesn't answer no longer leaves a message hanging
+  (2026-11-30). On mobile data the link to the codeg server can go one-way
+  for minutes: the iPhone's requests reach it, its answers never come back.
+  A message sent then showed as on its way for up to two minutes before it
+  came back as not sent, and nothing sent it again when the link recovered.
+  Now a send that has heard nothing from the server for 3 seconds asks
+  whether the server is there (a small request on a fresh connection), and
+  with no answer within 5 more seconds the message waits above the message
+  bar as "Not sent · Can't reach <server> — will send when it's back". It
+  goes by itself the moment the server answers (it is asked every few
+  seconds meanwhile), under the same id, so a message the server already had
+  is not run twice; a message written meanwhile waits behind it. A slow agent
+  is not a dead link: while the server answers, a send waits as long as it
+  takes. The session's live connection is checked every 12 seconds when idle
+  (was 20) with its answer due within 6 (was 8); after a change of network it
+  must answer within 4 seconds or it is replaced at once; and a connection
+  that dropped opens no new one until the server answers, then one at once.
+  Dictation clean-up gives up within seconds with "Can't reach <server>. Kept
+  as spoken." instead of waiting out its 12 seconds.
+
 - The prompts codeg sends to pick sessions back up after a restart show as
   dividers again (1.4.7). codeg fork.230 also resumes a session whose turn
   had finished but whose background work (sub-agents, background shells,
