@@ -1812,7 +1812,7 @@ a server that stays away, a connection the server let go).
   without reaching the server (Phase 3).
 - Searching saved copies offline (Phase 4).
 
-### A server that doesn't answer: one-way links (2026-11-30)
+### A server that doesn't answer: one-way links (1.4.13)
 
 `Networking/ServerReachability.swift` (`ReachabilityRules`, pure, and
 `ServerReachability`), with `EventStream`, `StreamLiveness`,
