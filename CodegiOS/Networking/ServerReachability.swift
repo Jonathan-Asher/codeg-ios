@@ -435,8 +435,10 @@ extension ServerReachability {
         return shared(baseURL: client.baseURL, token: client.token)
     }
 
+    /// One per server address and token: its probe sends the token, and a
+    /// socket reads a probe's 401 as a token that no longer works.
     static func shared(baseURL: URL, token: String) -> ServerReachability {
-        let key = baseURL.absoluteString
+        let key = registryKey(baseURL, token)
         return registryLock.withLock {
             if let existing = registry[key] { return existing }
             let made = ServerReachability(serverName: ServerStore.savedName(for: baseURL),
@@ -446,10 +448,14 @@ extension ServerReachability {
         }
     }
 
-    /// The server at `baseURL` answered a request: tells its watch, when the
-    /// app keeps one.
-    static func noteAnswer(from baseURL: URL) {
-        registryLock.withLock { registry[baseURL.absoluteString] }?.noteAnswer()
+    /// The server at `baseURL` answered a request made with `token`: tells
+    /// its watch, when the app keeps one.
+    static func noteAnswer(from baseURL: URL, token: String) {
+        registryLock.withLock { registry[registryKey(baseURL, token)] }?.noteAnswer()
+    }
+
+    private static func registryKey(_ baseURL: URL, _ token: String) -> String {
+        baseURL.absoluteString + "\n" + token
     }
 
     /// The app came to the front: see ``networkChanged()``.

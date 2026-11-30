@@ -538,7 +538,7 @@ struct CodegClient: Sendable {
             throw APIError.transport("Malformed response")
         }
         // An answer of any status: the server can be reached.
-        ServerReachability.noteAnswer(from: baseURL)
+        ServerReachability.noteAnswer(from: baseURL, token: token)
         return (http.statusCode, data)
     }
 
