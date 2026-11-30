@@ -21,16 +21,34 @@ extension CodegClient {
     /// finish and keep the answer in the conversation's side questions.
     func askSideQuestion(connectionId: String?, conversationId: Int?, question: String) async throws
         -> SideQuestionRecord {
-        try await postJSON("acp_side_question",
-                           SideQuestionAskBody(connectionId: connectionId, conversationId: conversationId,
-                                               question: question),
-                           session: Self.sideQuestionSession)
+        try await startSideQuestion(connectionId: connectionId, conversationId: conversationId, question: question)
+            .sideQuestionRecord()
+    }
+
+    /// ``askSideQuestion(connectionId:conversationId:question:)`` sent at once,
+    /// on the calling thread: questions asked one after another reach the
+    /// server in the order they were asked, though their answers are awaited
+    /// side by side. Await ``StartedExchange/sideQuestionRecord()``.
+    func startSideQuestion(connectionId: String?, conversationId: Int?, question: String) -> StartedExchange {
+        let body = SideQuestionAskBody(connectionId: connectionId, conversationId: conversationId, question: question)
+        // Strings and an id: it always encodes.
+        let data = (try? CodegJSON.encoder.encode(body)) ?? Data("{}".utf8)
+        return start("acp_side_question", rawBody: data, session: Self.sideQuestionSession)
     }
 
     /// The conversation's side questions, oldest first (the newest 200).
     func sideQuestions(conversationId: Int) async throws -> [SideQuestionRecord] {
         try await postJSON("acp_list_side_questions", SideQuestionListBody(conversationId: conversationId),
                            session: Self.readSession)
+    }
+}
+
+extension StartedExchange {
+    /// A started side question's exchange, as the server stored it.
+    func sideQuestionRecord() async throws -> SideQuestionRecord {
+        let data = try await body()
+        do { return try CodegJSON.decoder.decode(SideQuestionRecord.self, from: data) }
+        catch { throw APIError.decoding(String(describing: error)) }
     }
 }
 

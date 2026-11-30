@@ -217,6 +217,33 @@ final class SideQuestionTests: XCTestCase {
         XCTAssertEqual(model.sideQuestions.index, 1, "the newest on screen")
     }
 
+    func testQuestionsAskedOneAfterAnotherReachTheServerInTheOrderAsked() async {
+        // Each request starts where the question is asked: from tasks of their
+        // own, two requests start in either order (about a third of the time
+        // out of order on a Mac with many cores).
+        let questions = (1...6).map { "question \($0)?" }
+        server.on("acp_side_question") { call in
+            let question = call.body["question"] as? String ?? ""
+            let id = (questions.firstIndex(of: question) ?? 0) + 1
+            return .body(SideQuestionWire.record(id: id, question: question))
+        }
+        let (model, _) = await openLiveSession(Fixtures.snapshot(
+            status: "prompting", liveText: "Reading the logs.", nativeSteering: true, sideQuestion: true))
+
+        for question in questions {
+            model.draft = "/btw \(question)"
+            model.sendFromComposer()
+        }
+
+        let asked = await eventually { self.server.calls("acp_side_question").count == questions.count }
+        XCTAssertTrue(asked)
+        XCTAssertEqual(server.calls("acp_side_question").map { $0.body["question"] as? String }, questions)
+        let settled = await eventually { model.sideQuestions.entries.allSatisfy { $0.record != nil } }
+        XCTAssertTrue(settled)
+        XCTAssertEqual(model.sideQuestions.entries.map(\.question), questions, "and shown in that order")
+        assertNothingWentToTheAgent(model)
+    }
+
     func testAMessageMidTurnIsStillQueued() async {
         let (model, _) = await openLiveSession(
             Fixtures.snapshot(status: "prompting", liveText: "Reading the logs.", sideQuestion: true))

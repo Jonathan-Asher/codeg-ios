@@ -120,14 +120,16 @@ final class SideQuestionModel {
     private func send(_ id: String) {
         guard let entry = entries.first(where: { $0.id == id }) else { return }
         let target = target()
-        let client = client
         tasks[id]?.cancel()
+        // Sent here and now, not from the task: two tasks start their requests
+        // in either order, and questions asked one after another must reach
+        // the server in the order they were asked.
+        let started = client.startSideQuestion(connectionId: target.connectionId,
+                                               conversationId: target.conversationId, question: entry.question)
         tasks[id] = Task { [weak self] in
             let outcome: Result<SideQuestionRecord, Error>
             do {
-                outcome = .success(try await client.askSideQuestion(
-                    connectionId: target.connectionId, conversationId: target.conversationId,
-                    question: entry.question))
+                outcome = .success(try await started.sideQuestionRecord())
             } catch {
                 outcome = .failure(error)
             }
