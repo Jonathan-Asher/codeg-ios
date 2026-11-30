@@ -9,34 +9,40 @@ import Foundation
 /// large frame on a slow link, and tearing a live socket down then costs a
 /// reconnect on a server that is already struggling. So:
 ///
-/// - **Deadline.** A pong is due within `clamp(3 × p95, 8 s, 30 s)` of its
+/// - **Deadline.** A pong is due within `clamp(3 × p95, 6 s, 30 s)` of its
 ///   ping, the p95 taken over recent pong delays and health-probe durations.
 /// - **Probe before giving up.** A pong past its deadline triggers a health
-///   request over HTTP. If the server answers, the socket is kept and the
-///   deadline extended (twice at most); if not, the socket is dead.
-/// - **Streaming.** While a turn streams on screen, a ping goes after 5 s of
-///   quiet; otherwise after 20 s.
+///   request over HTTP (the server's ``ServerReachability`` probe: 5 s on a
+///   fresh connection, shared with every request to that server). If the
+///   server answers, the socket is kept and the deadline extended (twice at
+///   most); if not, the socket is dead, and the server counts as unreachable.
+/// - **Heartbeat.** While a turn streams on screen, a ping goes after 5 s of
+///   quiet; otherwise after 12 s. The server closes a
+///   socket after 60 s of silence and pings every 30 s itself; these pings
+///   keep it well inside that.
 /// - **Opening.** A socket must hear from the server (its ready frame) within
 ///   10 s of opening, behind the same probe, so a connect that hangs (a
 ///   tailnet address whose machine is off) doesn't wait forever.
-/// - **Network change.** Wi-Fi to LTE, or the network back: the socket must
-///   answer within 4 s. A tunnelled connection often survives the switch, so
-///   it is checked rather than dropped.
+/// - **Network change.** Wi-Fi to LTE, the network back, or the app back in
+///   front: the socket must answer within 4 s, or it is dropped at once,
+///   without a probe (a new connection answering says nothing about this
+///   one). A tunnelled connection often survives the switch, so it is checked
+///   rather than dropped outright.
 ///
 /// Pure: ``EventStream`` feeds it clock readings and frames, and acts on what
 /// it returns. Times are seconds on a monotonic clock.
 struct StreamLiveness {
     /// Quiet before a ping: idle, and while a turn streams on screen.
-    static let idleQuiet: TimeInterval = 20
+    static let idleQuiet: TimeInterval = 12
     static let streamQuiet: TimeInterval = 5
     /// Pong deadline floor, and the floor after a network change.
-    static let deadlineFloor: TimeInterval = 8
+    static let deadlineFloor: TimeInterval = 6
     static let wakeFloor: TimeInterval = 4
     static let ceiling: TimeInterval = 30
     /// How long a new socket has to hear from the server.
     static let openTimeout: TimeInterval = 10
     /// Health-probe timeout floor and ceiling.
-    static let probeFloor: TimeInterval = 8
+    static let probeFloor: TimeInterval = 5
     static let probeCeiling: TimeInterval = 20
     /// Slack past a probe's own timeout before it is given up on regardless.
     static let probeSafety: TimeInterval = 1
@@ -80,6 +86,8 @@ struct StreamLiveness {
         var probeStartedAt: TimeInterval?
         var probeTimeout: TimeInterval = 0
         var extensions = 0
+        /// Set by a network change: missed, the socket is dead, unprobed.
+        var wake = false
     }
 
     /// Recent round trips, newest last. Kept across sockets.
@@ -175,7 +183,7 @@ struct StreamLiveness {
                 return now >= started + pending.probeTimeout + Self.probeSafety ? .dead : .wait
             }
             if now < pending.dueAt { return .wait }
-            if pending.extensions >= Self.maxExtensions { return .dead }
+            if pending.wake || pending.extensions >= Self.maxExtensions { return .dead }
             pending.probeStartedAt = now
             pending.probeTimeout = probeTimeout
             ping = pending
@@ -204,27 +212,24 @@ struct StreamLiveness {
     }
 
     /// The network changed or came back: the socket must answer within the
-    /// wake deadline. Returns whether a ping must go out now; a recent one
-    /// only has its deadline pulled in, and an older one is replaced, since a
-    /// write is what makes a dead connection fail fast.
+    /// wake deadline, or it is dead (no probe). Returns whether a ping must go
+    /// out now; a recent one only has its deadline pulled in, and an older one
+    /// is replaced, since a write is what makes a dead connection fail fast.
     mutating func onWake(now: TimeInterval) -> Bool {
         let wakeDeadline = deadline(floor: Self.wakeFloor)
         if var pending = ping {
             // A probe in flight is already deciding, within its own timeout.
             if pending.probeStartedAt != nil { return false }
-            // Still opening: the ready frame is what is awaited.
-            if !heard {
+            // Still opening (the ready frame is what is awaited), or a ping
+            // just sent: its deadline is pulled in.
+            if !heard || now - pending.sentAt < wakeDeadline {
                 pending.dueAt = min(pending.dueAt, now + wakeDeadline)
-                ping = pending
-                return false
-            }
-            if now - pending.sentAt < wakeDeadline {
-                pending.dueAt = min(pending.dueAt, now + wakeDeadline)
+                pending.wake = true
                 ping = pending
                 return false
             }
         }
-        ping = PendingPing(sentAt: now, dueAt: now + wakeDeadline)
+        ping = PendingPing(sentAt: now, dueAt: now + wakeDeadline, wake: true)
         return true
     }
 }

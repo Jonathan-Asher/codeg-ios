@@ -556,6 +556,19 @@ final class SessionDetailViewModel {
     @ObservationIgnored private var connectivityObservation: ConnectivityObservation?
     /// The app's link state, told while this screen's socket reconnects.
     @ObservationIgnored private let linkStatus: LinkStatus?
+    /// Whether this screen's server answers (``ServerReachability``): a send
+    /// it doesn't answer is kept as "Not sent" within seconds instead of
+    /// hanging, and goes again the moment it answers; a dropped socket waits
+    /// for it. Nil for a client with its own session (the unit tests' mock
+    /// server), unless a test brings one.
+    @ObservationIgnored private let reachability: ServerReachability?
+    @ObservationIgnored private var reachabilityObservation: ReachabilityObservation?
+    /// Stands for "this screen's server doesn't answer" in the app's link state.
+    @ObservationIgnored private let unreachableLinkKey = LinkStatusKey()
+    /// A dropped socket waiting for the server to answer again.
+    @ObservationIgnored private var reachableWaitTask: Task<Void, Never>?
+    /// The server was found not to answer and hasn't answered since.
+    private(set) var serverUnreachable = false
     /// The reconnect a dropped socket is due, while it waits for the network
     /// or its backoff: the network coming back sends it at once.
     @ObservationIgnored private var pendingReconnect: (live: LiveTurn, conn: String, reattach: Bool)?
@@ -657,11 +670,13 @@ final class SessionDetailViewModel {
                  transcriptCache: TranscriptCache? = nil,
                  readingPositions: ReadingPositionStore? = nil,
                  connectivity: ConnectivityMonitor? = nil,
-                 linkStatus: LinkStatus? = nil) {
+                 linkStatus: LinkStatus? = nil,
+                 reachability: ServerReachability? = nil) {
         self.client = client
         self.mode = mode
         self.connectivity = connectivity ?? .shared
         self.linkStatus = connectivity == nil ? .shared : linkStatus
+        self.reachability = reachability
         self.transcriptCache = transcriptCache
         self.readingPositions = readingPositions ?? .shared
         self.cacheServerKey = TranscriptCache.serverKey(for: client)
@@ -741,26 +756,31 @@ final class SessionDetailViewModel {
         connectivityObservation = self.connectivity.observe { [weak self] event in
             self?.connectivityChanged(event)
         }
+        reachabilityObservation = reachability?.observe { [weak self] in self?.reachabilityChanged() }
     }
 
     convenience init(client: CodegClient, conversationID: Int,
                      transcriptCache: TranscriptCache? = .shared,
                      readingPositions: ReadingPositionStore? = nil) {
         self.init(client: client, mode: .existing(conversationID: conversationID),
-                  transcriptCache: transcriptCache, readingPositions: readingPositions)
+                  transcriptCache: transcriptCache, readingPositions: readingPositions,
+                  reachability: ServerReachability.shared(for: client))
     }
 
     /// An existing conversation whose event sockets come from `makeEventStream`
-    /// (the unit tests' scripted sockets), with their own network monitor.
+    /// (the unit tests' scripted sockets), with their own network monitor and,
+    /// when they bring one, their own watch on the server.
     convenience init(client: CodegClient, conversationID: Int,
                      makeEventStream: @escaping @MainActor (CodegClient) -> any SessionEventStream,
                      transcriptCache: TranscriptCache? = nil,
                      readingPositions: ReadingPositionStore? = nil,
                      connectivity: ConnectivityMonitor? = nil,
-                     linkStatus: LinkStatus? = nil) {
+                     linkStatus: LinkStatus? = nil,
+                     reachability: ServerReachability? = nil) {
         self.init(client: client, mode: .existing(conversationID: conversationID),
                   makeEventStream: makeEventStream, transcriptCache: transcriptCache,
-                  readingPositions: readingPositions, connectivity: connectivity, linkStatus: linkStatus)
+                  readingPositions: readingPositions, connectivity: connectivity, linkStatus: linkStatus,
+                  reachability: reachability)
         // Tests keep no option lists on disk unless they bring a store.
         draftCatalog = nil
     }
@@ -772,7 +792,8 @@ final class SessionDetailViewModel {
     convenience init(client: CodegClient, newSession request: NewSessionRequest,
                      transcriptCache: TranscriptCache? = .shared,
                      draftCatalog: DraftCatalogStore? = .shared) {
-        self.init(client: client, mode: .new(request), transcriptCache: transcriptCache)
+        self.init(client: client, mode: .new(request), transcriptCache: transcriptCache,
+                  reachability: ServerReachability.shared(for: client))
         self.draftCatalog = draftCatalog
         seedDraftLists()
     }
@@ -1778,17 +1799,21 @@ final class SessionDetailViewModel {
         sendsInProgress += 1
         defer { sendsInProgress -= 1 }
         do {
-            // For a brand-new draft, create the conversation row server-side BEFORE
-            // prompting so every client (desktop / web) sees it immediately. No-op
-            // for an existing or already-created conversation.
-            try await ensureConversationCreated(firstPromptText: text)
+            // Watched: a server that doesn't answer ends the send within
+            // seconds, and the message waits as "Not sent" for it to answer.
+            let duplicate = try await whileServerAnswers { @MainActor [self] in
+                // For a brand-new draft, create the conversation row server-side BEFORE
+                // prompting so every client (desktop / web) sees it immediately. No-op
+                // for an existing or already-created conversation.
+                try await self.ensureConversationCreated(firstPromptText: text)
 
-            // Resolve a connection (reuse → existing live conn → fresh spawn).
-            let conn = try await resolveConnection()
-            connectionID = conn
+                // Resolve a connection (reuse → existing live conn → fresh spawn).
+                let conn = try await self.resolveConnection()
+                self.connectionID = conn
 
-            let duplicate = try await attachAndPrompt(conn: conn, text: text, attachments: sending, live: live,
+                return try await self.attachAndPrompt(conn: conn, text: text, attachments: sending, live: live,
                                                       clientMessageID: clientMessageID, spoken: spoken)
+            }
             settleInFlight(clientMessageID)
             if duplicate { showAlreadyDelivered(userTurnID: userTurnID, live: live) }
         } catch let error where historyIsGone(after: error) {
@@ -1825,18 +1850,20 @@ final class SessionDetailViewModel {
         do {
             closeStream()
             try ensureHistoryAvailable()
-            let sessionID = try await sessionIDForConnect()
-            let prefs = preferredSelectors
-            let conn = try await client.connect(
-                agentType: agentTypeForUI,
-                workingDir: workingDir,
-                sessionId: sessionID,
-                preferredModeId: prefs.modeId,
-                preferredConfigValues: prefs.configValues
-            )
-            connectionID = conn
-            let duplicate = try await attachAndPrompt(conn: conn, text: text, attachments: sending, live: live,
+            let duplicate = try await whileServerAnswers { @MainActor [self] in
+                let sessionID = try await self.sessionIDForConnect()
+                let prefs = self.preferredSelectors
+                let conn = try await self.client.connect(
+                    agentType: self.agentTypeForUI,
+                    workingDir: self.workingDir,
+                    sessionId: sessionID,
+                    preferredModeId: prefs.modeId,
+                    preferredConfigValues: prefs.configValues
+                )
+                self.connectionID = conn
+                return try await self.attachAndPrompt(conn: conn, text: text, attachments: sending, live: live,
                                                       clientMessageID: clientMessageID, spoken: spoken)
+            }
             settleInFlight(clientMessageID)
             if duplicate { showAlreadyDelivered(userTurnID: userTurnID, live: live) }
         } catch let error where historyIsGone(after: error) {
@@ -2045,7 +2072,7 @@ final class SessionDetailViewModel {
         guard let id = conversationID, draftCreatedConversationID == nil else { return summary?.externalId }
         while !sessionIDConfirmed, detailReads > 0 { try await Task.sleep(for: .milliseconds(50)) }
         if sessionIDConfirmed { return summary?.externalId }
-        if let reading = sessionIDRead { return try await reading.value }
+        if let reading = sessionIDRead { return try await reading.valueUnlessCancelled() }
         let read = Task { [weak self, client] () async throws -> String? in
             let detail = try await client.conversationDetail(id: id, window: .tail(1))
             guard let self else { throw CancellationError() }
@@ -2063,7 +2090,8 @@ final class SessionDetailViewModel {
         }
         sessionIDRead = read
         defer { sessionIDRead = nil }
-        return try await read.value
+        // A send given up (the server doesn't answer) stops waiting at once.
+        return try await read.valueUnlessCancelled()
     }
 
     /// A new session's options picked while its connect was on its way went
@@ -3182,6 +3210,12 @@ final class SessionDetailViewModel {
         pendingReconnect = (live, conn, reattach)
         // No network: `connectivityChanged` sends this one when it is back.
         guard connectivity.isOnline else { return }
+        // The server doesn't answer: no socket until it does (it is probed
+        // every few seconds meanwhile), then one at once. Not an attempt.
+        if let reachability, reachability.verdict == .unreachable {
+            reconnectWhenServerAnswers(reachability)
+            return
+        }
         streamReconnects += 1
         let step = StreamReconnect.step(attempt: streamReconnects, immediately: immediately, timing: reconnectTiming)
         reconnectTask = Task { [weak self] in
@@ -3372,6 +3406,8 @@ final class SessionDetailViewModel {
     /// open one is checked within a few seconds (a tunnelled connection often
     /// survives a switch from Wi-Fi to LTE, so it isn't dropped outright).
     private func connectivityChanged(_ event: ConnectivityMonitor.Event) {
+        // Whether the server answers is a question for the new path.
+        if event != .wentOffline { reachability?.networkChanged() }
         switch event {
         case .cameOnline:
             // An update that failed for the network goes again by itself.
@@ -3389,6 +3425,45 @@ final class SessionDetailViewModel {
             stream?.checkLink()
         case .wentOffline:
             break
+        }
+    }
+
+    // MARK: - Whether the server answers
+
+    /// The server's name as saved, for "Can't reach Box".
+    var serverName: String { reachability?.serverName ?? "the server" }
+
+    /// The server's name while it is known not to answer, for the queued rows.
+    var unreachableServerName: String? { serverUnreachable ? serverName : nil }
+
+    /// Run a step that needs the server's answer under its watch
+    /// (``ServerReachability/guarded(_:)``): ended with
+    /// ``ServerUnreachableError`` about 8 s after it started when the server
+    /// doesn't answer at all, however long the step's own timeouts are.
+    private func whileServerAnswers<T: Sendable>(_ operation: @escaping @Sendable () async throws -> T) async throws -> T {
+        guard let reachability else { return try await operation() }
+        return try await reachability.guarded(operation)
+    }
+
+    /// The server's verdict changed: the queued rows say so, as does the
+    /// app's connection capsule while this screen is shown.
+    private func reachabilityChanged() {
+        guard let reachability else { return }
+        let unreachable = reachability.verdict == .unreachable
+        if serverUnreachable != unreachable { serverUnreachable = unreachable }
+        linkStatus?.setStream(ObjectIdentifier(unreachableLinkKey), down: unreachable && isOnScreen)
+    }
+
+    /// The pending reconnect goes the moment the server answers again.
+    private func reconnectWhenServerAnswers(_ reachability: ServerReachability) {
+        guard reachableWaitTask == nil else { return }
+        reachableWaitTask = Task { [weak self] in
+            await reachability.waitUntilReachable()
+            guard !Task.isCancelled, let self else { return }
+            self.reachableWaitTask = nil
+            guard let pending = self.pendingReconnect else { return }
+            self.reconnectStream(into: pending.live, connectionID: pending.conn, reason: nil,
+                                 reattach: pending.reattach, immediately: true)
         }
     }
 
@@ -3662,7 +3737,11 @@ final class SessionDetailViewModel {
         guard historyUnavailable == nil else { return }
         if takeSideQuestion() { return }
         switch composerSendRoute {
-        case .send: send()
+        case .send:
+            // A message still waiting to go again (the server didn't answer,
+            // say) goes first: this one queues behind it, and that one is
+            // tried now.
+            if queuedMessages.contains(where: { $0.failure?.autoRetry == true }) { queueDraft() } else { send() }
         case .deliver: insertIntoTurn()
         case .enqueue: queueDraft()
         }
@@ -3913,8 +3992,12 @@ final class SessionDetailViewModel {
         var failure: Error?
         var recorded: FeedbackNoteSnapshot?
         do {
-            recorded = try await client.submitSessionFeedback(connectionId: conn, text: text, blocks: blocks,
-                                                              clientId: clientMessageID, spoken: spoken ? true : nil)
+            let client = self.client
+            let sentBlocks = blocks
+            recorded = try await whileServerAnswers {
+                try await client.submitSessionFeedback(connectionId: conn, text: text, blocks: sentBlocks,
+                                                       clientId: clientMessageID, spoken: spoken ? true : nil)
+            }
         } catch {
             failure = error
         }
@@ -4290,8 +4373,11 @@ final class SessionDetailViewModel {
     private func scheduleIdleWatch(after delay: Duration = .milliseconds(300)) {
         guard wantsIdleWatch else { return }
         idleWatchTask?.cancel()
+        let reachability = self.reachability
         idleWatchTask = Task { [weak self] in
             if delay > .zero { try? await Task.sleep(for: delay) }
+            // No socket while the server doesn't answer: it opens when it does.
+            if let reachability, reachability.verdict == .unreachable { await reachability.waitUntilReachable() }
             guard !Task.isCancelled, let self else { return }
             self.idleWatchTask = nil
             await self.startIdleWatch()
@@ -4411,6 +4497,8 @@ final class SessionDetailViewModel {
         // Drop any pending silent reconnect — a deliberate close ends recovery.
         reconnectTask?.cancel()
         reconnectTask = nil
+        reachableWaitTask?.cancel()
+        reachableWaitTask = nil
         pendingReconnect = nil
         linkStatus?.setStream(ObjectIdentifier(self), down: false)
         stream?.detach(subscriptionId: subscriptionID)
@@ -4423,12 +4511,14 @@ final class SessionDetailViewModel {
     func setOnScreen(_ onScreen: Bool) {
         isOnScreen = onScreen
         presenceReporter.update(conversationID: conversationID, looking: onScreen, talking: isTalking)
+        reachabilityChanged()
     }
 
     /// Tear down all live work — call from `.onDisappear` / deinit paths.
     func teardown() {
         cancelJump()
         isOnScreen = false
+        linkStatus?.setStream(ObjectIdentifier(unreachableLinkKey), down: false)
         unsentResendTask?.cancel()
         unsentResendTask = nil
         idleWatchTask?.cancel()
@@ -5461,8 +5551,17 @@ final class SessionDetailViewModel {
         guard historyUnavailable == nil else { return }
         guard let head = queuedMessages.first, let failure = head.failure, failure.autoRetry else { return }
         let delay = max(minimumDelay, failure.retryDelay)
+        let reachability = self.reachability
         unsentResendTask = Task { [weak self] in
-            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            var wait = delay
+            // The server doesn't answer: wait for it to answer again (it is
+            // probed every few seconds meanwhile), then go at once, with no
+            // backoff (an account pool's own time still stands).
+            if let reachability, reachability.verdict == .unreachable {
+                await reachability.waitUntilReachable()
+                if failure.reason != .poolExhausted { wait = minimumDelay }
+            }
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
             guard !Task.isCancelled, let self else { return }
             self.unsentResendTask = nil
             // In the background it waits for the app to come back

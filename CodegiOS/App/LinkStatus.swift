@@ -209,3 +209,7 @@ final class LinkStatus {
         }
     }
 }
+
+/// An identity for one input of ``LinkStatus``, which keys the down inputs
+/// by object: a session screen's "server unreachable", next to its socket.
+final class LinkStatusKey {}

@@ -125,6 +125,9 @@ struct QueuedMessagesView: View, Equatable {
     let onSendNow: (UUID) -> Void
     let onEdit: (UUID) -> Void
     let onRemove: (UUID) -> Void
+    /// The server's name while it is known not to answer: an unsent row then
+    /// says it waits for it ("Can't reach Box — will send when it's back").
+    var unreachableServer: String? = nil
 
     /// The actions behind a queued row: the ⋯ menu and the long-press menu.
     /// The same list whether or not the message can be sent now.
@@ -157,7 +160,7 @@ struct QueuedMessagesView: View, Equatable {
     /// belong to the session's view model, which outlives this view.
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.items.map(\.id) == rhs.items.map(\.id) && lhs.items.map(\.failure) == rhs.items.map(\.failure)
-            && lhs.canSendNow == rhs.canSendNow
+            && lhs.canSendNow == rhs.canSendNow && lhs.unreachableServer == rhs.unreachableServer
     }
 
     /// The line above the rows.
@@ -202,7 +205,7 @@ struct QueuedMessagesView: View, Equatable {
                     .lineLimit(2)
                 if let failure = item.failure {
                     // Why it is still here, and whether it goes by itself.
-                    Text(verbatim: "Not sent · \(failure.label)")
+                    Text(verbatim: "Not sent · \(failure.label(unreachableServer: unreachableServer))")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.red)
                         .lineLimit(1)

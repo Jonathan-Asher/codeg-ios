@@ -170,7 +170,8 @@ private final class DispatchLivenessTimer: LivenessTimer, @unchecked Sendable {
 /// The stream notices a dead socket by itself (see ``StreamLiveness``): no
 /// ready frame within 10 s of opening, or no pong to a ping within the
 /// deadline and no answer to a health request either, ends it with a
-/// `.closed` frame, as a socket error does.
+/// `.closed` frame, as a socket error does. Every frame and pong also tells
+/// the server's ``ServerReachability`` that it answers.
 final class EventStream: @unchecked Sendable {
     enum Frame: Sendable {
         case ready
@@ -202,6 +203,8 @@ final class EventStream: @unchecked Sendable {
     private let makeSocket: (URL, [String]) -> any EventSocket
     private let clock: any LivenessClock
     private let probe: Probe
+    /// Told about every frame and pong: the server answers.
+    private let reachability: ServerReachability?
     private let lock = NSLock()
     private var socket: (any EventSocket)?
     private var isClosed = false
@@ -226,17 +229,6 @@ final class EventStream: @unchecked Sendable {
         return URLSession(configuration: cfg)
     }()
 
-    /// For the health probe of a late pong: fails at once without a network
-    /// instead of waiting for one. The liveness check gives the probe up after
-    /// its own timeout regardless.
-    static let probeSession: URLSession = {
-        let cfg = URLSessionConfiguration.default
-        cfg.timeoutIntervalForRequest = StreamLiveness.probeCeiling
-        cfg.timeoutIntervalForResource = StreamLiveness.probeCeiling
-        cfg.waitsForConnectivity = false
-        return URLSession(configuration: cfg)
-    }()
-
     /// The largest frame a socket accepts, in bytes. `URLSessionWebSocketTask`
     /// defaults to 1 MiB, and codeg sends bigger frames: a `background_activity`
     /// event re-sends a whole growing out-of-turn turn on every update (1.3 to
@@ -254,45 +246,46 @@ final class EventStream: @unchecked Sendable {
     }
 
     convenience init(baseURL: URL, token: String, session: URLSession = EventStream.streamSession) {
+        let reachability = ServerReachability.shared(baseURL: baseURL, token: token)
         self.init(
             baseURL: baseURL, token: token,
             makeSocket: { url, protocols in
                 URLSessionEventSocket(task: EventStream.makeTask(session: session, url: url, protocols: protocols))
             },
             clock: SystemLivenessClock.shared,
-            probe: EventStream.healthProbe(baseURL: baseURL, token: token)
+            probe: EventStream.healthProbe(through: reachability),
+            reachability: reachability
         )
     }
 
     /// A stream over sockets from `makeSocket`, timed by `clock`, asking
-    /// `probe` when a pong is late (the unit tests' scripted socket and clock).
+    /// `probe` when a pong is late (the unit tests' scripted socket and clock),
+    /// and telling `reachability` what answered.
     init(baseURL: URL, token: String,
          makeSocket: @escaping (URL, [String]) -> any EventSocket,
-         clock: any LivenessClock, probe: @escaping Probe) {
+         clock: any LivenessClock, probe: @escaping Probe,
+         reachability: ServerReachability? = nil) {
         self.token = token
         self.url = EventStream.websocketURL(from: baseURL)
         self.baseURL = baseURL
         self.makeSocket = makeSocket
         self.clock = clock
         self.probe = probe
+        self.reachability = reachability
         self.liveness = StreamLiveness(now: clock.now)
         var captured: AsyncStream<Frame>.Continuation!
         self.frames = AsyncStream(bufferingPolicy: .unbounded) { captured = $0 }
         self.continuation = captured
     }
 
-    /// `POST /api/health` without waiting for a network.
-    static func healthProbe(baseURL: URL, token: String) -> Probe {
+    /// The server's health probe (``ServerReachability/probe()``): one at a
+    /// time for every socket and request to the server, on a fresh connection
+    /// and without waiting for a network, and what it finds counts for all.
+    static func healthProbe(through reachability: ServerReachability) -> Probe {
         {
-            let client = CodegClient(baseURL: baseURL, token: token, session: EventStream.probeSession)
-            do {
-                _ = try await client.send("health", body: EmptyBody())
-                return .alive
-            } catch APIError.unauthorized {
-                return .unauthorized
-            } catch {
-                return .unreachable
-            }
+            guard let status = await reachability.probe() else { return .unreachable }
+            if (200..<300).contains(status) { return .alive }
+            return status == 401 ? .unauthorized : .unreachable
         }
     }
 
@@ -347,8 +340,9 @@ final class EventStream: @unchecked Sendable {
     }
 
     /// The phone's network changed (Wi-Fi to LTE) or came back: the socket
-    /// must answer within 4 s, or it is replaced. Not dropped outright: a
-    /// tunnelled connection often survives the switch.
+    /// must answer within 4 s, or it is closed at once (no probe), and the
+    /// caller opens a new one. Not dropped outright: a tunnelled connection
+    /// often survives the switch.
     func checkLink() {
         lock.lock()
         guard !isClosed else { lock.unlock(); return }
@@ -393,6 +387,7 @@ final class EventStream: @unchecked Sendable {
                 let closed = self.isClosed
                 if !closed { self.liveness.onInbound(now: self.clock.now, isPong: false) }
                 self.lock.unlock()
+                self.reachability?.noteAnswer()
                 self.handle(message)
                 if !closed { self.receiveLoop() }
             }
@@ -465,6 +460,7 @@ final class EventStream: @unchecked Sendable {
             self.lock.lock()
             if !self.isClosed { self.liveness.onInbound(now: self.clock.now, isPong: true) }
             self.lock.unlock()
+            self.reachability?.noteAnswer()
         }
     }
 

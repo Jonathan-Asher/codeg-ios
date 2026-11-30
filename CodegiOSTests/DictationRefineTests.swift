@@ -10,15 +10,20 @@ private final class MockRefineServer: DictationRefineTransport, @unchecked Senda
     private var _refineDelay: Duration = .zero
     private var _settingsCalls = 0
     private var _requests: [DictationRefineRequest] = []
+    private let _unreachable: String?
 
     init(settings: Result<DictationRefineSettings, Error> = .success(DictationRefineSettings(configured: true)),
          refine: Result<DictationRefineResult, Error> = .success(DictationRefineResult(text: "Hello world")),
-         refineDelay: Duration = .zero) {
+         refineDelay: Duration = .zero, unreachable: String? = nil) {
         refineServerKey = "mock-\(UUID().uuidString)"
         _settings = settings
         _refine = refine
         _refineDelay = refineDelay
+        _unreachable = unreachable
     }
+
+    /// The server is known not to answer (``ServerReachability``).
+    var unreachableServerName: String? { _unreachable }
 
     var settingsCalls: Int { lock.withLock { _settingsCalls } }
     var requests: [DictationRefineRequest] { lock.withLock { _requests } }
@@ -131,6 +136,24 @@ final class TranscriptPostProcessorTests: XCTestCase {
         let refined = await makeProcessor(translated).process("שלום", mode: .translate, sourceLanguage: "he")
         XCTAssertEqual(refined.text, "Hello")
         XCTAssertNil(refined.notice)
+    }
+
+    func testAServerThatDoesNotAnswerKeepsTheWordsAndSaysSo() async {
+        // The request's watch found the server silent within seconds.
+        let server = MockRefineServer(refine: .failure(ServerUnreachableError(serverName: "Box")))
+        let started = Date()
+        let outcome = await makeProcessor(server).process("שלום", mode: .translate, sourceLanguage: "he")
+        XCTAssertEqual(outcome.text, "שלום")
+        XCTAssertEqual(outcome.status, .kept(.unreachable("Box")))
+        XCTAssertEqual(outcome.notice, "Can't reach Box. Kept as spoken.")
+        XCTAssertLessThan(Date().timeIntervalSince(started), 3, "no waiting out the 12 s timeout")
+    }
+
+    func testAServerKnownNotToAnswerIsNotAskedAtAll() async {
+        let server = MockRefineServer(unreachable: "Box")
+        let outcome = await makeProcessor(server).process("שלום", mode: .cleanUp, sourceLanguage: "he")
+        XCTAssertEqual(outcome.status, .kept(.unreachable("Box")))
+        XCTAssertTrue(server.requests.isEmpty, "the words are kept at once")
     }
 
     func testATimeoutKeepsTheWords() async {
