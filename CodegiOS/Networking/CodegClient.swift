@@ -515,25 +515,60 @@ struct CodegClient: Sendable {
     /// call that needs more of a refusal than that (a move's i18n code, which
     /// a 409 would lose to ``APIError/turnInProgress``) reads the body itself.
     func exchange(_ path: String, rawBody: Data, session: URLSession? = nil) async throws -> (status: Int, body: Data) {
-        // The per-call sessions above are tuned for a real server. A client made
-        // with its own session (the unit tests' mock server) sends every call
-        // through that one.
-        let session = self.session === Self.defaultSession ? (session ?? self.session) : self.session
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await resolvedSession(session).data(for: apiRequest(path, rawBody: rawBody))
+        } catch {
+            throw Self.transportError(error)
+        }
+        return try answer(data, response)
+    }
+
+    /// ``exchange(_:rawBody:session:)`` started at once, on the calling thread,
+    /// rather than once an awaiting task gets to run: requests started one
+    /// after another go out in that order, where two tasks that each
+    /// `exchange` start theirs in either order. Await the answer with
+    /// ``StartedExchange/response()``; cancelling that wait cancels the request.
+    func start(_ path: String, rawBody: Data, session: URLSession? = nil) -> StartedExchange {
+        let started = StartedExchange()
+        let client = self
+        let task = resolvedSession(session).dataTask(with: apiRequest(path, rawBody: rawBody)) { data, response, error in
+            if let error {
+                started.finish(.failure(Self.transportError(error)))
+            } else if let response {
+                started.finish(Result { try client.answer(data ?? Data(), response) })
+            } else {
+                started.finish(.failure(APIError.transport("Malformed response")))
+            }
+        }
+        started.begin(task)
+        return started
+    }
+
+    /// The session a call goes through. The per-call sessions above are tuned
+    /// for a real server; a client made with its own session (the unit tests'
+    /// mock server) sends every call through that one.
+    private func resolvedSession(_ session: URLSession?) -> URLSession {
+        self.session === Self.defaultSession ? (session ?? self.session) : self.session
+    }
+
+    private func apiRequest(_ path: String, rawBody: Data) -> URLRequest {
         let url = baseURL.appendingPathComponent("api").appendingPathComponent(path)
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = rawBody
+        return request
+    }
 
-        let data: Data
-        let response: URLResponse
-        do {
-            (data, response) = try await session.data(for: request)
-        } catch {
-            throw APIError.transport((error as? URLError)?.localizedDescription ?? error.localizedDescription)
-        }
+    private static func transportError(_ error: Error) -> APIError {
+        APIError.transport((error as? URLError)?.localizedDescription ?? error.localizedDescription)
+    }
 
+    /// What came back, as ``exchange(_:rawBody:session:)`` returns it.
+    private func answer(_ data: Data, _ response: URLResponse) throws -> (status: Int, body: Data) {
         guard let http = response as? HTTPURLResponse else {
             throw APIError.transport("Malformed response")
         }
@@ -580,6 +615,67 @@ struct CodegClient: Sendable {
     static func isJSONNull(_ data: Data) -> Bool {
         let s = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         return s.isEmpty || s == "null"
+    }
+}
+
+// MARK: - A request already on its way
+
+/// A request ``CodegClient/start(_:rawBody:session:)`` started.
+final class StartedExchange: @unchecked Sendable {
+    typealias Answer = (status: Int, body: Data)
+
+    private let lock = NSLock()
+    private var task: URLSessionDataTask?
+    private var outcome: Result<Answer, Error>?
+    private var waiter: CheckedContinuation<Answer, Error>?
+    private var cancelled = false
+
+    fileprivate func begin(_ task: URLSessionDataTask) {
+        let cancelNow = lock.withLock { () -> Bool in
+            self.task = task
+            return cancelled
+        }
+        task.resume()
+        if cancelNow { task.cancel() }
+    }
+
+    fileprivate func finish(_ result: Result<Answer, Error>) {
+        let waiting = lock.withLock { () -> CheckedContinuation<Answer, Error>? in
+            guard outcome == nil else { return nil }
+            outcome = result
+            defer { waiter = nil }
+            return waiter
+        }
+        waiting?.resume(with: result)
+    }
+
+    /// The server's answer, whatever its status; throws when none came.
+    /// Cancelling the waiting task cancels the request.
+    func response() async throws -> Answer {
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Answer, Error>) in
+                let ready = lock.withLock { () -> Result<Answer, Error>? in
+                    if let outcome { return outcome }
+                    waiter = continuation
+                    return nil
+                }
+                if let ready { continuation.resume(with: ready) }
+            }
+        } onCancel: {
+            let task = lock.withLock { () -> URLSessionDataTask? in
+                cancelled = true
+                return self.task
+            }
+            task?.cancel()
+        }
+    }
+
+    /// The body of a 2xx answer, or the ``APIError`` a refusal stands for, as
+    /// ``CodegClient/send(_:rawBody:session:)`` returns them.
+    func body() async throws -> Data {
+        let (status, data) = try await response()
+        guard (200..<300).contains(status) else { throw CodegClient.refusalError(status: status, body: data) }
+        return data
     }
 }
 

@@ -3006,6 +3006,13 @@ fork.243 and the upstream 0.45 merge.
   There is no cancel endpoint: Cancel stops the phone waiting, and the
   server may still finish and keep the answer in the history.
   `acp_clear_side_questions` exists but the phone doesn't offer Clear.
+  Questions asked one after another reach the server in the order asked:
+  `SideQuestionModel` starts each request where the question is asked
+  (`CodegClient.start`, a URL session task resumed on the main actor) and
+  only awaits the answers in tasks; the server answers them side by side.
+  Before, each request started inside its own task, and two such tasks
+  start their requests in either order (on a 16-core Mac about a third of
+  the time).
 - **Who can answer.** The live snapshot's `side_question_supported` (left
   out when false) and the `codeg_extensions` event (`side_question`,
   `prompt_suggestions`), which the server sends once at initialize from an
