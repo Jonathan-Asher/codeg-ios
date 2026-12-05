@@ -160,9 +160,9 @@ struct VoiceTypingSection: View {
             return "Runs on your codeg server\(with). If it fails or takes over 12 seconds, your words go in as spoken."
         case .notConfigured(let keyError)?:
             if let keyError {
-                return "codeg couldn't open its key store (\(keyError)). Set up translation in codeg Settings on your computer; until then, your words go in as spoken."
+                return "codeg couldn't open its key store (\(keyError)). Set up translation in Settings › API Keys or in codeg on your computer; until then, your words go in as spoken."
             }
-            return "Set up translation in codeg Settings on your computer. Until then, your words go in as spoken."
+            return "Add the provider's API key in Settings › API Keys, or set up translation in codeg on your computer. Until then, your words go in as spoken."
         case .notAvailable?:
             return "This codeg server is too old to clean up dictation. Until it's updated, your words go in as spoken."
         case .unknown(let message)?:

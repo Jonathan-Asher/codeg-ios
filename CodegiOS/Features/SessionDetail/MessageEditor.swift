@@ -73,7 +73,9 @@ struct MessageEditorSheet: View {
             return nil
         }()
         let hasContent = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !session.images.isEmpty
-        let canSave = !saving && blocked == nil && availability != .hidden && hasContent
+        // A `/btw` is a side question, never a message (web `editSideQuestion`).
+        let sideQuestion = MessageEditRules.sideQuestionReason(text)
+        let canSave = !saving && blocked == nil && sideQuestion == nil && availability != .hidden && hasContent
 
         NavigationStack {
             ScrollView {
@@ -104,7 +106,7 @@ struct MessageEditorSheet: View {
                         .foregroundStyle(Theme.danger)
                         .fixedSize(horizontal: false, vertical: true)
                     }
-                    actions(kind: kind, blocked: blocked, canSave: canSave)
+                    actions(kind: kind, reason: blocked?.reason ?? sideQuestion, canSave: canSave)
                 }
                 .padding(16)
             }
@@ -118,10 +120,10 @@ struct MessageEditorSheet: View {
         .interactiveDismissDisabled(saving)
     }
 
-    private func actions(kind: MessageEditKind, blocked: MessageEditBlock?, canSave: Bool) -> some View {
+    private func actions(kind: MessageEditKind, reason: String?, canSave: Bool) -> some View {
         HStack(spacing: 10) {
-            if let blocked, !saving {
-                Text(verbatim: blocked.reason)
+            if let reason, !saving {
+                Text(verbatim: reason)
                     .font(.caption)
                     .foregroundStyle(Theme.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)

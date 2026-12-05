@@ -15,6 +15,7 @@ enum SettingsLeaf: String, Hashable, CaseIterable, Identifiable {
     case experts
     case agents
     case modelProviders
+    case apiKeys
     case quickMessages
     case versionControl
     case chatChannels
@@ -42,6 +43,7 @@ enum SettingsLeaf: String, Hashable, CaseIterable, Identifiable {
         case .experts: "Experts"
         case .agents: "Agents"
         case .modelProviders: "Model Providers"
+        case .apiKeys: "API Keys"
         case .quickMessages: "Quick Messages"
         case .versionControl: "Version Control"
         case .chatChannels: "Chat Channels"
@@ -59,6 +61,7 @@ enum SettingsLeaf: String, Hashable, CaseIterable, Identifiable {
         case .experts: "graduationcap.fill"
         case .agents: "cpu"
         case .modelProviders: "server.rack"
+        case .apiKeys: "key.fill"
         case .quickMessages: "text.bubble.fill"
         case .versionControl: "arrow.triangle.branch"
         case .chatChannels: "bell.badge.fill"
@@ -79,6 +82,10 @@ enum SettingsLeaf: String, Hashable, CaseIterable, Identifiable {
             QuickMessagesSettingsView(client: client)
         case .modelProviders:
             ModelProvidersSettingsView(client: client)
+        case .apiKeys:
+            // Every saved server, each with its own keys (not only the
+            // selected one).
+            ApiKeysSettingsView(store: store, selectedServerID: selectedServerID)
         case .experts:
             ExpertsSettingsView(client: client)
         case .skills:

@@ -204,7 +204,7 @@ final class TranscriptPostProcessorTests: XCTestCase {
         let outcome = await makeProcessor(server).process("שלום", mode: .translate, sourceLanguage: "he")
         XCTAssertEqual(outcome.text, "שלום")
         XCTAssertEqual(outcome.status, .kept(.notConfigured))
-        XCTAssertEqual(outcome.notice, "Set up translation in codeg Settings on your computer.")
+        XCTAssertEqual(outcome.notice, "Set up translation in Settings › API Keys.")
         XCTAssertTrue(server.requests.isEmpty)
     }
 
@@ -214,7 +214,7 @@ final class TranscriptPostProcessorTests: XCTestCase {
         let processor = makeProcessor(server)
         let outcome = await processor.process("שלום", mode: .translate, sourceLanguage: "he")
         XCTAssertEqual(outcome.status, .kept(.notConfigured))
-        XCTAssertEqual(outcome.notice, "Set up translation in codeg Settings on your computer.")
+        XCTAssertEqual(outcome.notice, "Set up translation in Settings › API Keys.")
         XCTAssertTrue(server.requests.isEmpty)
         let availability = await processor.availability(maxAge: 300)
         XCTAssertEqual(availability, .notConfigured(keyError: "the keychain is locked"))

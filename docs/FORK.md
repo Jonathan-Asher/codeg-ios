@@ -1293,6 +1293,42 @@ user message's long press in `Timeline/TimelineNodeBody.swift`.
   the workspace and history, and the folder and its Claude project directory
   deleted.
 
+### Editing a message: Pi, and a /btw edit
+
+The same edit, extended as codeg's desktop extended it after 1.3.16
+(`57ccc94ce feat(pi): offer message edit and mid-turn fork for Pi when its
+adapter can`; checked against fork/solution-plan `8e46f8c41`).
+
+- **Pi.** `fork_supported` and the session snapshot now carry `strict_point`
+  / `fork_strict_point`: the adapter forks exactly at a named reply or
+  refuses. pi-acp says so from 0.0.34-steering.3 (`_meta.forkPoint.strict`,
+  read by codeg's `acp::fork::fork_capabilities`). Edit Message is offered
+  for the built-in list (`MessageEditRules.editableAgents`) as before, and
+  for any agent whose
+  adapter said `strict_point: true` (web `supportsMessageEdit(agent,
+  forkStrictPoint)`); the server refuses an edit fork for any other
+  (`settle_fork_point`). Everything else is the same request: `acp_fork
+  {…, mode: edit_in_place | edit}` at the reply before the message, then
+  the edited text as a prompt. A Codex edit's "(before edit)" original is
+  named and archived in Codex by the server
+  (`fix/codex-no-duplicate-threads`), so the phone does nothing more there.
+- **Remembered.** `ForkCapabilities` keeps the last `strict_point` per
+  server and agent in UserDefaults (`codeg.fork.strictPoint.v1`), as the web
+  keeps the last capabilities per agent in localStorage
+  (`lib/agent-capabilities`), so a Pi session that isn't connected yet has
+  Edit Message from the first frame; a connection's own answer replaces it.
+  Only an answer beside `supported: true` counts (a connection that hasn't
+  started reports false for both). Nothing is known until some Pi session on
+  that server was seen live; an older server never sends the field, so Pi
+  stays without Edit there.
+- **/btw.** An edit whose text is a `/btw` side question greys Save out with
+  "A /btw side question can’t be sent as a message" and `saveEdit` refuses
+  it (web `editSideQuestion`): it would fork the session only to ask a side
+  question as the prompt.
+- **Tests.** `MessageEditTests`: the rule, Pi hidden until its adapter says
+  it forks exactly and then the same fork and prompt, the memory per server
+  across launches, the event and snapshot fields, the /btw refusal.
+
 ### Critical sessions from the phone (1.3.16)
 
 `Models/CriticalSession.swift` (`CriticalSessionRules`, the request),
@@ -3790,8 +3826,8 @@ to the provider set up in codeg Settings on the computer (Groq and similar).
   "not available", not an error, and the strip hides its chip.
   `configured: false`, a non-null `keyError` (codeg's key store wouldn't
   open), or a `configuration_missing` error from `refine_dictation` is "not
-  set up": the notice says "Set up translation in codeg Settings on your
-  computer."
+  set up": the notice says "Set up translation in Settings › API Keys."
+  (see "API keys from the phone" below).
 - **Never losing the words.** Any error, an empty answer, or no answer within
   12 seconds inserts the transcript as spoken, with a short notice. Other
   server errors (`authentication_failed`, `configuration_invalid`,
@@ -3816,6 +3852,61 @@ to the provider set up in codeg Settings on the computer (Groq and similar).
 - **Not yet tested against a live server.** The client is tested with a mock
   transport (`CodegiOSTests/DictationRefineTests.swift`) built to the
   server's doc.
+
+### API keys from the phone
+
+`Features/Settings/ApiKeys/` (`ServerKeysModel.swift`: the requests,
+`ServerKeysModel`, the transport protocol; `ServerKeysView.swift`: the
+screens and the key sheet) and `Networking/CodegClient+Keys.swift`.
+
+- **Where.** Settings › API Keys. With more than one saved
+  server it lists them (the selected one marked Current) and each opens its
+  own screen; with one, that screen directly. The screen starts with "Keys
+  on <server>" and its address, and every key sheet says "On <server>":
+  a key always goes to the server named, never to the others (a desktop
+  "apply to all my servers" is a separate codeg feature the phone doesn't
+  use).
+- **Dictation clean-up and translation.** `get_dictation_refine_settings`
+  for the rows (each provider's `hasKey`, the provider in use, `keyError`)
+  and `update_dictation_refine_settings`, the desktop's Settings › General ›
+  Dictation commands. A key goes out as `{apiKey, keyProvider}` and nothing
+  else; the server trims it and stores it in its keychain. An empty `apiKey`
+  REMOVES the key on the server, so the phone never sends a blank one: Save
+  is greyed out until the field has something besides spaces, and
+  `ServerKeyRequests.setDictationKey` returns nil for a blank entry. Only
+  Remove Key (after a confirmation naming the provider and the server) sends
+  `apiKey: ""`. The Provider menu sends `{provider}` alone, every key
+  untouched; a custom endpoint is offered only when it has its endpoint and
+  model, which are set on the computer. A save drops the
+  `DictationRefineStatusCache` entry, so the next dictation asks again.
+- **Model providers.** `list_model_providers` (its clear-text `api_key` is
+  not decoded: a row says Key set when `api_key_masked` isn't empty) and
+  `update_model_provider {id, apiKey}`, every other field left out and so
+  kept. No Remove, as on the desktop. The server's
+  `affectedRunningSessions` becomes "Sessions running with it use it after a
+  restart."
+- **Agents.** The agents' own keys (Codex, Pi, Cursor, Hermes, Kimi, …)
+  were already in Settings › Agents, which takes each agent's whole
+  env or config (`acp_update_agent_env`, `acp_update_pi_config`, …) rather
+  than a single key with a "set" flag; the screen links there for the same
+  server.
+- **Never kept, never shown.** The field is `SecretField` (masked, show and
+  hide). The typed text lives only in the sheet's state, goes out in one
+  request and is cleared when the sheet closes; nothing writes it to
+  UserDefaults, the Keychain or a file. Rows show only Key set / Not set
+  (Optional for a custom endpoint) from the server's answer.
+  `DictationRefineSettingsUpdate`'s `description`, `debugDescription` and
+  mirror print `<redacted>` for a key, so a stray print or dump can't leak
+  it.
+- **Older servers.** A server without the dictation commands answers 501 or
+  404: that section says the server is too old, and the model providers
+  still load.
+- **Tests.** `ServerKeysTests` (a stand-in server that keeps keys as codeg
+  does: blank never sent, trimmed keys, Remove the only empty key, the
+  provider switch without a key, the rows from `hasKey`, an older server,
+  a failed save; they also build on macOS with the command-line `swiftc`)
+  and `ServerKeysWireTests` (the exact bodies through the app's client and
+  the mock server, the clear-text model provider key not read).
 
 ### Language setting
 
