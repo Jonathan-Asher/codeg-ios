@@ -12,21 +12,21 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Added
 
-- Set API keys on your codeg servers from the iPhone (2026-12-05).
+- Set API keys on your codeg servers from the iPhone (1.4.14, 2026-12-05).
   Settings › API Keys lists your saved servers, and each one's screen,
   headed with the server's name, shows the dictation clean-up and
   translation providers (Groq, Cerebras and the others codeg offers, and a
   custom endpoint) and the model providers, each with only Key set or Not
-  set. Tap one to type or paste a key, masked with show and
-  hide; it goes to that server only and is never kept on the iPhone. A
-  dictation provider's key can be removed (after a confirmation), and the
-  provider used for clean-up can be switched there. Agent keys stay in
-  Settings › Agents, linked from the same screen. The same commands as
-  codeg's desktop Settings.
-- Edit your messages in Pi sessions too (2026-12-05), as on the desktop:
-  long-press a message you sent, Edit Message. It is offered once the Pi
-  adapter says it forks exactly at a reply (pi-acp 0.0.34-steering.3 and
-  later), which the iPhone then remembers for that server. An edit whose
+  set. Tap one to type or paste a key, masked with show and hide; it goes to
+  that server only and is never kept on the iPhone. A dictation provider's
+  key can be removed (after a confirmation), and the provider used for
+  clean-up can be switched there. Agent keys stay in Settings › Agents,
+  linked from the same screen. The same commands as codeg's desktop
+  Settings.
+- Edit your messages in Pi sessions too (1.4.14, 2026-12-05), as on the
+  desktop: long-press a message you sent, Edit Message. It is offered once
+  the Pi adapter says it forks exactly at a reply (pi-acp 0.0.34-steering.3
+  and later), which the iPhone then remembers for that server. An edit whose
   text is a `/btw` side question can't be saved, as on the desktop.
 - Drafts that follow you between devices (1.4.13, 2026-11-29). What you type
   in a session's message bar is kept on its codeg server and shows in the

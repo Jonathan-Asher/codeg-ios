@@ -1293,7 +1293,7 @@ user message's long press in `Timeline/TimelineNodeBody.swift`.
   the workspace and history, and the folder and its Claude project directory
   deleted.
 
-### Editing a message: Pi, and a /btw edit
+### Editing a message: Pi, and a /btw edit (1.4.14)
 
 The same edit, extended as codeg's desktop extended it after 1.3.16
 (`57ccc94ce feat(pi): offer message edit and mid-turn fork for Pi when its
@@ -3853,7 +3853,7 @@ to the provider set up in codeg Settings on the computer (Groq and similar).
   transport (`CodegiOSTests/DictationRefineTests.swift`) built to the
   server's doc.
 
-### API keys from the phone
+### API keys from the phone (1.4.14)
 
 `Features/Settings/ApiKeys/` (`ServerKeysModel.swift`: the requests,
 `ServerKeysModel`, the transport protocol; `ServerKeysView.swift`: the
