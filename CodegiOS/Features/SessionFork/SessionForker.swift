@@ -10,14 +10,30 @@ import Observation
 final class ForkCapabilities {
     static let shared = ForkCapabilities()
 
+    /// Where the strict fork points are remembered.
+    nonisolated static let strictPointKey = "codeg.fork.strictPoint.v1"
+
     private var endpointsByServer: [String: ForkEndpoints] = [:]
     private var agentForks: [String: [String: Bool]] = [:]
     /// What each agent's adapter said about forking while a turn runs.
     private var agentForksWhileRunning: [String: [String: Bool]] = [:]
+    /// What each agent's adapter said about forking exactly at a named reply
+    /// (`fork_strict_point`), the gate for editing a message. Kept on this
+    /// iPhone, as codeg web keeps the last answer per agent
+    /// (`lib/agent-capabilities`), so Edit Message is there from the first
+    /// frame on a Pi session that isn't connected yet; a connection's own
+    /// answer replaces it.
+    private var agentForksStrictly: [String: [String: Bool]]
+    private let defaults: UserDefaults
     @ObservationIgnored private var probes: [String: Task<ForkEndpoints, Never>] = [:]
     /// Whether each server's `acp_fork` takes an edit mode.
     private var editModesByServer: [String: Bool] = [:]
     @ObservationIgnored private var editProbes: [String: Task<Bool?, Never>] = [:]
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        agentForksStrictly = defaults.dictionary(forKey: Self.strictPointKey) as? [String: [String: Bool]] ?? [:]
+    }
 
     func endpoints(for client: CodegClient) -> ForkEndpoints {
         endpointsByServer[TranscriptCache.serverKey(for: client)] ?? .unknown
@@ -56,16 +72,37 @@ final class ForkCapabilities {
         agentForksWhileRunning[TranscriptCache.serverKey(for: client)]?[agent.wireValue]
     }
 
-    /// `whileRunning` counts only beside a fork the agent supports: the
-    /// server reports it false until the adapter has started.
-    func note(agent: AgentType, forks: Bool?, whileRunning: Bool? = nil, client: CodegClient) {
+    /// Whether `agent`'s adapter said it forks exactly at a named reply on
+    /// this server (`fork_strict_point`); nil until a live session of it said
+    /// so, here or on an earlier run of the app.
+    func agentForksStrictly(_ agent: AgentType, client: CodegClient) -> Bool? {
+        agentForksStrictly(agent, serverKey: TranscriptCache.serverKey(for: client))
+    }
+
+    func agentForksStrictly(_ agent: AgentType, serverKey: String) -> Bool? {
+        agentForksStrictly[serverKey]?[agent.wireValue]
+    }
+
+    /// `whileRunning` and `strictPoint` count only beside a fork the agent
+    /// supports: the server reports them false until the adapter has started.
+    func note(agent: AgentType, forks: Bool?, whileRunning: Bool? = nil, strictPoint: Bool? = nil,
+              client: CodegClient) {
+        note(agent: agent, forks: forks, whileRunning: whileRunning, strictPoint: strictPoint,
+             serverKey: TranscriptCache.serverKey(for: client))
+    }
+
+    func note(agent: AgentType, forks: Bool?, whileRunning: Bool? = nil, strictPoint: Bool? = nil,
+              serverKey key: String) {
         guard let forks else { return }
-        let key = TranscriptCache.serverKey(for: client)
         if agentForks[key]?[agent.wireValue] != forks {
             agentForks[key, default: [:]][agent.wireValue] = forks
         }
         if forks, let whileRunning, agentForksWhileRunning[key]?[agent.wireValue] != whileRunning {
             agentForksWhileRunning[key, default: [:]][agent.wireValue] = whileRunning
+        }
+        if forks, let strictPoint, agentForksStrictly[key]?[agent.wireValue] != strictPoint {
+            agentForksStrictly[key, default: [:]][agent.wireValue] = strictPoint
+            defaults.set(agentForksStrictly, forKey: Self.strictPointKey)
         }
     }
 
@@ -104,6 +141,8 @@ final class ForkCapabilities {
         probes = [:]
         editModesByServer = [:]
         editProbes = [:]
+        agentForksStrictly = [:]
+        defaults.removeObject(forKey: Self.strictPointKey)
     }
 }
 
@@ -189,7 +228,8 @@ struct SessionForker {
                 onConnection?(conn)
                 let snapshot = try await waitUntilReady(conn)
                 capabilities.note(agent: target.agentType, forks: snapshot.forkSupported,
-                                  whileRunning: snapshot.forkWhileRunning, client: client)
+                                  whileRunning: snapshot.forkWhileRunning,
+                                  strictPoint: snapshot.forkStrictPoint, client: client)
                 if snapshot.forkSupported == false {
                     throw ForkError.agentCannotFork(target.agentType.displayName)
                 }

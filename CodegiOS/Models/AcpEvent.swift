@@ -114,9 +114,11 @@ enum AcpEvent: Hashable, Sendable, Decodable {
     /// asked for (labels for the message, `actualValue` the raw id).
     case configOptionRejected(configId: String, optionName: String, requested: String, actual: String, actualValue: String)
     /// Whether the agent can fork its session (`session/fork`), once it has
-    /// started, and whether its adapter forks while a turn runs
-    /// (`while_running`; nil from a server that doesn't say).
-    case forkSupported(Bool, whileRunning: Bool? = nil)
+    /// started, whether its adapter forks while a turn runs
+    /// (`while_running`), and whether it forks exactly at a named reply or
+    /// refuses (`strict_point`, what editing a message needs; pi-acp says so
+    /// from 0.0.34-steering.3). Both nil from a server that doesn't say.
+    case forkSupported(Bool, whileRunning: Bool? = nil, strictPoint: Bool? = nil)
     /// The agent couldn't load the session (`session/load` failed in a way
     /// codeg doesn't paper over): `code` is `resource_not_found` (the agent
     /// has no record of it), `session_unavailable` (the session or its
@@ -146,7 +148,7 @@ enum AcpEvent: Hashable, Sendable, Decodable {
         case phase, elapsedMs, poolResumesAt, awaiting, nativeSteering, outstanding, item, ids
         case images
         case modeId, modes, configOptions, configId, optionName, requested, actual, actualValue
-        case supported, whileRunning
+        case supported, whileRunning, strictPoint
         case parentToolUseId, turns
         case sideQuestion, promptSuggestions
     }
@@ -302,7 +304,8 @@ enum AcpEvent: Hashable, Sendable, Decodable {
         case "fork_supported":
             if let supported = (try? c.decodeIfPresent(Bool.self, forKey: .supported)) ?? nil {
                 self = .forkSupported(
-                    supported, whileRunning: (try? c.decodeIfPresent(Bool.self, forKey: .whileRunning)) ?? nil)
+                    supported, whileRunning: (try? c.decodeIfPresent(Bool.self, forKey: .whileRunning)) ?? nil,
+                    strictPoint: (try? c.decodeIfPresent(Bool.self, forKey: .strictPoint)) ?? nil)
             } else {
                 self = .unknown(type: type)
             }
@@ -426,6 +429,10 @@ struct LiveSessionSnapshot: Sendable, Decodable {
     /// (`fork_while_running`: Claude Code, and pi-acp from 0.0.34-steering.3).
     /// nil from a server that doesn't say.
     let forkWhileRunning: Bool?
+    /// The agent's adapter forks exactly at a named reply or refuses
+    /// (`fork_strict_point`): the gate for editing a message. nil from a
+    /// server that doesn't say.
+    let forkStrictPoint: Bool?
     /// How the connection's last turn ended (`last_stop_reason`: ACP's stop
     /// reason, `end_turn`, `max_tokens`, …). Set when a turn completes and
     /// cleared when the next prompt starts; nil from an older server.
@@ -446,7 +453,7 @@ struct LiveSessionSnapshot: Sendable, Decodable {
         case awaitingBackground, backgroundOutstanding, nativeSteeringAvailable
         case pendingUserMessage, feedback
         case modes, currentMode, configOptions
-        case forkSupported, forkWhileRunning
+        case forkSupported, forkWhileRunning, forkStrictPoint
         case lastStopReason
         case toolCards
         case sideQuestionSupported
@@ -480,6 +487,7 @@ struct LiveSessionSnapshot: Sendable, Decodable {
         configOptions = (try? c.decodeIfPresent([SessionConfigOption].self, forKey: .configOptions)) ?? nil
         forkSupported = (try? c.decodeIfPresent(Bool.self, forKey: .forkSupported)) ?? nil
         forkWhileRunning = (try? c.decodeIfPresent(Bool.self, forKey: .forkWhileRunning)) ?? nil
+        forkStrictPoint = (try? c.decodeIfPresent(Bool.self, forKey: .forkStrictPoint)) ?? nil
         lastStopReason = (try? c.decodeIfPresent(String.self, forKey: .lastStopReason)) ?? nil
         toolCards = ToolCardSnapshot.lenientList(c, forKey: .toolCards)
         sideQuestionSupported = (try? c.decodeIfPresent(Bool.self, forKey: .sideQuestionSupported)) ?? false

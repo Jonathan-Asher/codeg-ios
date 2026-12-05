@@ -2945,9 +2945,9 @@ final class SessionDetailViewModel {
             agentOptions.applyRejection(configId: configId, optionName: optionName, requested: requested,
                                         actual: actual, actualValue: actualValue)
 
-        case .forkSupported(let supported, let whileRunning):
+        case .forkSupported(let supported, let whileRunning, let strictPoint):
             ForkCapabilities.shared.note(agent: agentTypeForUI, forks: supported, whileRunning: whileRunning,
-                                         client: client)
+                                         strictPoint: strictPoint, client: client)
 
         case .codegExtensions(let sideQuestion, _):
             noteSideQuestionSupport(sideQuestion, settled: true)
@@ -3018,7 +3018,8 @@ final class SessionDetailViewModel {
         liveToolCards.merge(snap.toolCards, connectionID: snap.connectionId)
         if snap.nativeSteeringAvailable { nativeSteeringAvailable = true }
         ForkCapabilities.shared.note(agent: agentTypeForUI, forks: snap.forkSupported,
-                                     whileRunning: snap.forkWhileRunning, client: client)
+                                     whileRunning: snap.forkWhileRunning, strictPoint: snap.forkStrictPoint,
+                                     client: client)
         noteSideQuestionSupport(snap.sideQuestionSupported,
                                 settled: snap.status == .connected || snap.status == .prompting)
         awaitingBackground = snap.awaitingBackground && snap.status == .prompting
@@ -4381,9 +4382,9 @@ final class SessionDetailViewModel {
             agentOptions.applyLiveModes(modes)
         case .sessionConfigOptions(let options):
             agentOptions.applyLiveConfigOptions(options)
-        case .forkSupported(let supported, let whileRunning):
+        case .forkSupported(let supported, let whileRunning, let strictPoint):
             ForkCapabilities.shared.note(agent: agentTypeForUI, forks: supported, whileRunning: whileRunning,
-                                         client: client)
+                                         strictPoint: strictPoint, client: client)
         case .codegExtensions(let sideQuestion, _):
             noteSideQuestionSupport(sideQuestion, settled: true)
         default:
@@ -5013,10 +5014,13 @@ final class SessionDetailViewModel {
     @ObservationIgnored var editReadyTimeout: Duration = .seconds(90)
 
     /// Messages here can be edited: a conversation on the server, an agent
-    /// whose fork lands exactly on a chosen reply, and a server whose
-    /// `acp_fork` takes an edit mode.
+    /// whose fork lands exactly on a chosen reply (built in, or what its
+    /// adapter said: Pi), and a server whose `acp_fork` takes an edit mode.
     var canEditMessages: Bool {
-        canManageConversation && historyUnavailable == nil && MessageEditRules.supports(agentTypeForUI)
+        canManageConversation && historyUnavailable == nil
+            && MessageEditRules.supports(
+                agentTypeForUI,
+                adapterForksStrictly: ForkCapabilities.shared.agentForksStrictly(agentTypeForUI, client: client))
             && ForkCapabilities.shared.editModes(for: client) == true
     }
 
@@ -5074,6 +5078,9 @@ final class SessionDetailViewModel {
         guard !trimmed.isEmpty || !held.isEmpty else {
             throw MessageEditError.failed(String(localized: "there is nothing to send"))
         }
+        // A `/btw` is a side question, never a message: an edit would fork the
+        // session only to ask it as the prompt.
+        if MessageEditRules.sideQuestionReason(trimmed) != nil { throw MessageEditError.sideQuestion }
         // Checked again here, not left to the greyed-out item: both can change
         // while the editor is open.
         guard !editInFlight, !editTurnRunning, !editAwaitingPersist else { throw MessageEditError.busy }

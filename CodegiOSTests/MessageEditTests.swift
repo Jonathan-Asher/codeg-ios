@@ -188,8 +188,19 @@ final class MessageEditTests: XCTestCase {
         XCTAssertTrue(MessageEditRules.supports(.claudeCode))
         XCTAssertTrue(MessageEditRules.supports(.codex))
         XCTAssertTrue(MessageEditRules.supports(.unknown("deepseek")))
-        XCTAssertFalse(MessageEditRules.supports(.pi), "Pi forks at the tail when it misses")
+        XCTAssertFalse(MessageEditRules.supports(.pi), "Pi, until its adapter says it forks exactly")
+        XCTAssertFalse(MessageEditRules.supports(.pi, adapterForksStrictly: false), "an older pi-acp forks at the tail")
+        XCTAssertTrue(MessageEditRules.supports(.pi, adapterForksStrictly: true), "pi-acp 0.0.34-steering.3 and later")
         XCTAssertFalse(MessageEditRules.supports(.gemini))
+    }
+
+    func testASideQuestionIsNeverSavedAsAnEdit() {
+        XCTAssertEqual(MessageEditRules.sideQuestionReason("/btw what is this?"),
+                       "A /btw side question can’t be sent as a message")
+        XCTAssertNotNil(MessageEditRules.sideQuestionReason("  /BTW"))
+        XCTAssertNil(MessageEditRules.sideQuestionReason("/btwx is a command"))
+        XCTAssertNil(MessageEditRules.sideQuestionReason("ask /btw later"))
+        XCTAssertNil(MessageEditRules.sideQuestionReason("second question, rephrased"))
     }
 
     func testTheEditStartsFromTheTextAndKeepsThePictures() {
@@ -312,6 +323,92 @@ final class MessageEditTests: XCTestCase {
         let pi = try await loadedModel()
         XCTAssertEqual(pi.editAvailability(turnID: "u3"), .hidden)
         pi.teardown()
+    }
+
+    func testPiMessagesEditWhenItsAdapterForksExactly() async throws {
+        serveEditableSession(agent: "pi")
+        let model = try await loadedModel()
+        XCTAssertEqual(model.editAvailability(turnID: "u3"), .hidden, "nothing said yet: hidden, as on the web")
+
+        // The connection's answer (event or snapshot): an older pi-acp.
+        ForkCapabilities.shared.note(agent: .pi, forks: true, whileRunning: false, strictPoint: false,
+                                     client: server.client)
+        XCTAssertEqual(model.editAvailability(turnID: "u3"), .hidden)
+
+        // pi-acp from 0.0.34-steering.3 forks exactly at the named reply.
+        ForkCapabilities.shared.note(agent: .pi, forks: true, whileRunning: true, strictPoint: true,
+                                     client: server.client)
+        XCTAssertTrue(model.canEditMessages)
+        XCTAssertEqual(model.editAvailability(turnID: "u3"), .available(.fork(forkPointID: "a2", ready: true)))
+
+        // Saving takes the same fork the desktop does.
+        let outcome = try await model.saveEdit(turnID: "u3", text: "second question, for Pi", keepOriginal: false)
+        XCTAssertEqual(outcome, .sent)
+        let fork = try XCTUnwrap(server.calls("acp_fork").last)
+        XCTAssertEqual(fork.body["forkFromTurnId"] as? String, "a2")
+        XCTAssertEqual(fork.body["mode"] as? String, "edit_in_place")
+        let sent = await eventually { !self.server.calls("acp_prompt").isEmpty }
+        XCTAssertTrue(sent, "the edited message went out on the fork")
+        model.teardown()
+    }
+
+    func testWhatPiSaidIsRememberedPerServer() throws {
+        let suite = "codeg.tests.forkStrictPoint.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let first = ForkCapabilities(defaults: defaults)
+        // A connection that hasn't started reports no fork at all: nothing is
+        // learned about the fork point from it.
+        first.note(agent: .pi, forks: false, strictPoint: false, serverKey: "box")
+        XCTAssertNil(first.agentForksStrictly(.pi, serverKey: "box"))
+        first.note(agent: .pi, forks: true, strictPoint: true, serverKey: "box")
+        XCTAssertEqual(first.agentForksStrictly(.pi, serverKey: "box"), true)
+        // A server that doesn't say leaves what is known.
+        first.note(agent: .pi, forks: true, strictPoint: nil, serverKey: "box")
+        XCTAssertEqual(first.agentForksStrictly(.pi, serverKey: "box"), true)
+
+        // The next launch knows it before any Pi session connects, on that
+        // server only.
+        let relaunched = ForkCapabilities(defaults: defaults)
+        XCTAssertEqual(relaunched.agentForksStrictly(.pi, serverKey: "box"), true)
+        XCTAssertNil(relaunched.agentForksStrictly(.pi, serverKey: "mac"))
+
+        // A connection's own answer replaces it.
+        relaunched.note(agent: .pi, forks: true, strictPoint: false, serverKey: "box")
+        XCTAssertEqual(ForkCapabilities(defaults: defaults).agentForksStrictly(.pi, serverKey: "box"), false)
+        relaunched.reset()
+        XCTAssertNil(ForkCapabilities(defaults: defaults).agentForksStrictly(.pi, serverKey: "box"))
+    }
+
+    func testTheForkPointAnswerIsReadFromTheWire() throws {
+        let event = try CodegJSON.decoder.decode(EventEnvelope.self, from: Data(
+            #"{"seq": 5, "connection_id": "conn-1", "type": "fork_supported", "supported": true, "strict_point": true, "while_running": true}"#.utf8))
+        XCTAssertEqual(event.event, .forkSupported(true, whileRunning: true, strictPoint: true))
+        let older = try CodegJSON.decoder.decode(EventEnvelope.self, from: Data(
+            #"{"seq": 6, "connection_id": "conn-1", "type": "fork_supported", "supported": true}"#.utf8))
+        XCTAssertEqual(older.event, .forkSupported(true))
+
+        let snapshot = try CodegJSON.decoder.decode(LiveSessionSnapshot.self, from: Data(
+            #"{"connection_id": "conn-1", "status": "connected", "fork_supported": true, "fork_strict_point": true, "fork_while_running": true}"#.utf8))
+        XCTAssertEqual(snapshot.forkStrictPoint, true)
+        let olderSnapshot = try CodegJSON.decoder.decode(LiveSessionSnapshot.self, from: Data(
+            #"{"connection_id": "conn-1", "status": "connected", "fork_supported": true}"#.utf8))
+        XCTAssertNil(olderSnapshot.forkStrictPoint, "an older server doesn't say")
+    }
+
+    func testASideQuestionEditIsRefused() async throws {
+        serveEditableSession()
+        let model = try await loadedModel()
+        do {
+            _ = try await model.saveEdit(turnID: "u3", text: "/btw what did we decide?", keepOriginal: false)
+            XCTFail("a /btw must not be sent as an edit")
+        } catch {
+            XCTAssertEqual(error as? MessageEditError, .sideQuestion)
+        }
+        XCTAssertTrue(server.calls("acp_fork").filter { ($0.body["connectionId"] as? String) == "conn-1" }.isEmpty,
+                      "nothing was forked")
+        model.teardown()
     }
 
     func testARunningTurnGreysTheEditOut() async throws {

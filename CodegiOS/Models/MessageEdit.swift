@@ -117,14 +117,24 @@ enum MessageEditAvailability: Equatable, Sendable {
 /// codeg web's edit rules (`src/lib/edit-message.ts`,
 /// `computeUserEditTargets` in `message-list-view.tsx`) as plain functions.
 enum MessageEditRules {
-    /// Agents whose adapter forks EXACTLY at a named reply or refuses
-    /// (`EDITABLE_AGENTS`, Rust `honours_fork_point_strictly`). Pi's falls
-    /// back to the tail when it misses, so an edit there would quietly
-    /// continue the original.
+    /// Agents whose adapter forks EXACTLY at a named reply or refuses, on
+    /// every version codeg runs (`EDITABLE_AGENTS`, Rust
+    /// `honours_fork_point_strictly`). An adapter that falls back to the tail
+    /// when it misses would quietly continue the original.
     static let editableAgents: Set<String> = ["claude_code", "codex", "deepseek"]
 
-    static func supports(_ agent: AgentType) -> Bool {
-        editableAgents.contains(agent.wireValue)
+    /// Whether messages of `agent` can be edited (web `supportsMessageEdit`):
+    /// a built-in one, or one whose adapter said it forks exactly
+    /// (`fork_strict_point`, how pi-acp opts in from 0.0.34-steering.3).
+    static func supports(_ agent: AgentType, adapterForksStrictly: Bool? = nil) -> Bool {
+        editableAgents.contains(agent.wireValue) || adapterForksStrictly == true
+    }
+
+    /// Why an edit that reads as a `/btw` side question can't be saved (web
+    /// `editSideQuestion`): it would fork the session only to ask a side
+    /// question as its prompt. nil for any other text.
+    static func sideQuestionReason(_ text: String) -> String? {
+        SideQuestionCommand.parse(text) == nil ? nil : MessageEditError.sideQuestion.errorDescription
     }
 
     /// The edit target of the user message `turnID` in the held transcript,
@@ -247,6 +257,8 @@ enum MessageEditError: LocalizedError, Equatable {
     case replyNotFound
     case historyFailed(keptOriginal: Bool)
     case newConversationFailed
+    /// The edited text is a `/btw` side question, never a message.
+    case sideQuestion
     case failed(String)
 
     var errorDescription: String? {
@@ -263,6 +275,8 @@ enum MessageEditError: LocalizedError, Equatable {
                 : String(localized: "The conversation was rewound to this point, but its history didn’t load, so the edited message wasn’t sent. Try Save & send again.")
         case .newConversationFailed:
             return String(localized: "Couldn’t open a new conversation for the edited message")
+        case .sideQuestion:
+            return String(localized: "A /btw side question can’t be sent as a message")
         case .failed(let detail):
             return Self.failedText(detail)
         }

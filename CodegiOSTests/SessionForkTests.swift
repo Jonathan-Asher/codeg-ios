@@ -256,7 +256,7 @@ final class SessionForkTests: XCTestCase {
         XCTAssertEqual(event.event, .forkSupported(false))
         let piEvent = try CodegJSON.decoder.decode(EventEnvelope.self, from: Data(
             #"{"seq": 5, "connection_id": "conn-1", "type": "fork_supported", "supported": true, "strict_point": true, "while_running": true}"#.utf8))
-        XCTAssertEqual(piEvent.event, .forkSupported(true, whileRunning: true))
+        XCTAssertEqual(piEvent.event, .forkSupported(true, whileRunning: true, strictPoint: true))
         XCTAssertNil(snap.forkWhileRunning)
         let pi = try CodegJSON.decoder.decode(LiveSessionSnapshot.self, from: Data(
             snapshotJSON(status: "prompting").replacingOccurrences(

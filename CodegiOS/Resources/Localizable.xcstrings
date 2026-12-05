@@ -1,6 +1,356 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "A /btw side question can’t be sent as a message" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "/btw 旁问不能作为消息发送"
+          }
+        }
+      }
+    },
+    "API Keys" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API 密钥"
+          }
+        }
+      }
+    },
+    "Add a codeg server first. Its keys are set here." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先添加 codeg 服务器，然后在这里设置它的密钥。"
+          }
+        }
+      }
+    },
+    "Each codeg server keeps its own keys. Pick the one to set them on." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每台 codeg 服务器各自保存密钥。请选择要设置的服务器。"
+          }
+        }
+      }
+    },
+    "Current" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前"
+          }
+        }
+      }
+    },
+    "Keys on %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 上的密钥"
+          }
+        }
+      }
+    },
+    "A key you set here is saved on this server, not on the iPhone." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在这里设置的密钥保存在这台服务器上，而不是 iPhone 上。"
+          }
+        }
+      }
+    },
+    "Dictation Clean-up and Translation" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "听写整理与翻译"
+          }
+        }
+      }
+    },
+    "Used when you dictate with Clean up or Translate. Groq and Cerebras are the fastest; Google Cloud Translation only translates." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于听写时的整理或翻译。Groq 和 Cerebras 最快；Google Cloud Translation 只能翻译。"
+          }
+        }
+      }
+    },
+    "This codeg server is too old to clean up dictation." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 codeg 服务器版本过旧，无法整理听写。"
+          }
+        }
+      }
+    },
+    "codeg couldn’t open its key store (%@). Keys may be there but can’t be read." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "codeg 无法打开密钥存储（%@）。密钥可能存在，但无法读取。"
+          }
+        }
+      }
+    },
+    "In use" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用中"
+          }
+        }
+      }
+    },
+    "Ready" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "就绪"
+          }
+        }
+      }
+    },
+    "Not set up yet: add the provider’s API key" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚未设置：请添加供应商的 API 密钥"
+          }
+        }
+      }
+    },
+    "The endpoints agents use through Settings › Model Providers. A new key reaches running sessions when they restart." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体通过“设置 › 模型供应商”使用的端点。新密钥会在运行中的会话重启后生效。"
+          }
+        }
+      }
+    },
+    "This codeg server has no model providers." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 codeg 服务器不支持模型供应商。"
+          }
+        }
+      }
+    },
+    "No model providers on this server." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台服务器上没有模型供应商。"
+          }
+        }
+      }
+    },
+    "Each agent keeps its sign-in and API keys in its own settings on this server." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每个智能体的登录信息和 API 密钥都保存在这台服务器上它自己的设置中。"
+          }
+        }
+      }
+    },
+    "Agent Keys and Sign-in" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体密钥与登录"
+          }
+        }
+      }
+    },
+    "Asking %@…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在询问 %@…"
+          }
+        }
+      }
+    },
+    "Key set" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已设置密钥"
+          }
+        }
+      }
+    },
+    "Optional" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可选"
+          }
+        }
+      }
+    },
+    "Not set" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未设置"
+          }
+        }
+      }
+    },
+    "On %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 %@ 上"
+          }
+        }
+      }
+    },
+    "New key" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新密钥"
+          }
+        }
+      }
+    },
+    "Paste the API key" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "粘贴 API 密钥"
+          }
+        }
+      }
+    },
+    "Remove Key" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除密钥"
+          }
+        }
+      }
+    },
+    "Remove the %@ key from %@?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要从 %2$@ 移除 %1$@ 密钥吗？"
+          }
+        }
+      }
+    },
+    "Dictation clean-up with %@ stops until a key is set again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在重新设置密钥前，使用 %@ 的听写整理将停止。"
+          }
+        }
+      }
+    },
+    "A key is set. Type a new one to replace it; the iPhone never shows or keeps it." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已设置密钥。输入新密钥即可替换；iPhone 不会显示或保存密钥。"
+          }
+        }
+      }
+    },
+    "No key is set yet. The key is sent to this server and not kept on the iPhone." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚未设置密钥。密钥会发送到这台服务器，不会保存在 iPhone 上。"
+          }
+        }
+      }
+    },
+    "%@ key saved" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 密钥已保存"
+          }
+        }
+      }
+    },
+    "%@ key removed" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 密钥已移除"
+          }
+        }
+      }
+    },
+    "%@ key saved. Sessions running with it use it after a restart." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 密钥已保存。使用它的运行中会话将在重启后使用新密钥。"
+          }
+        }
+      }
+    },
+    "No server selected." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未选择服务器。"
+          }
+        }
+      }
+    },
     "Draft changed on %@" : {
       "localizations" : {
         "zh-Hans" : {

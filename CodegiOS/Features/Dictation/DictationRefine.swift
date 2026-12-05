@@ -428,7 +428,7 @@ struct DictationRefineOutcome: Equatable, Sendable {
         case .skipped:
             return nil
         case .notConfigured:
-            return "Set up translation in codeg Settings on your computer."
+            return "Set up translation in Settings › API Keys."
         case .notAvailable:
             return "This codeg server can't clean up dictation yet. Kept as spoken."
         case .timedOut:
