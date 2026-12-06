@@ -168,12 +168,83 @@ enum TranscriptSync {
         var detail: ConversationDetail
         var window: TranscriptWindow
         /// `true` when `window` continues the held one (same start, same
-        /// history before it); `false` for a fresh window or a whole
-        /// transcript, which replace what was held.
+        /// history before the requested index); `false` for a fresh window
+        /// or a whole transcript, which replace what was held.
         var continuesHeld: Bool
         /// What the read cost (the last one, when a delta didn't join and a
         /// fresh tail followed).
         var timing: HistoryLoadTiming? = nil
+        /// The global index from which `window` tells a different history
+        /// than the held one (``TranscriptSync/rewrite(of:by:)``): a message
+        /// edited in place, which rewinds the agent's session and replaces
+        /// it and every turn after it, or a compaction. `nil` when it is the
+        /// same history, longer or shorter, or nothing was held.
+        var rewrittenFrom: Int? = nil
+        /// The read rewrote the held history and its last turn was written
+        /// after every turn held: it brings something newer than what was
+        /// shown, as the reply of a turn run on the rewound conversation does.
+        var rewriteAddsNewer = false
+
+        /// The read rewrote the held history.
+        var rewritesHeld: Bool { rewrittenFrom != nil }
+
+        /// Whether this read takes the place of a held window that ends at
+        /// `heldEnd` (a global index, counting turns only the phone has). One
+        /// that reaches as far or further always does. One that ends sooner
+        /// does when it rewrote the held history (the server's history is now
+        /// shorter), or when it is a fresh window and `allowShrink` says the
+        /// read is authoritative (a reload). A read that continues the held
+        /// history and only ends sooner is a stale one, the server not having
+        /// written yet what was shown, and never takes turns away.
+        func replaces(heldEnd: Int, allowShrink: Bool) -> Bool {
+            window.end >= heldEnd || rewritesHeld || (allowShrink && !continuesHeld)
+        }
+
+        /// Whether the read brings what came after `baselineEnd`, where the
+        /// held window ended before a turn ran: it reaches past it, or it
+        /// rewrote the held history with a turn newer than any held.
+        func advances(past baselineEnd: Int) -> Bool {
+            window.end > baselineEnd || rewriteAddsNewer
+        }
+    }
+
+    /// Where `read`, a fresh read of the transcript, stops telling the
+    /// history `held` holds, or `nil` when it tells the same one (a later
+    /// copy, longer, or a late one, shorter). Turns are compared the way the
+    /// server's prefix fingerprint does (role and exact server time, which
+    /// an edited message, written later, never shares with the one it
+    /// replaces): through the fingerprints before the turns both hold, then
+    /// turn by turn. Turns only the phone has never count. A read that ends
+    /// before the first held turn rewrote it too: a late copy of the same
+    /// history only lacks what came last.
+    static func rewrite(of held: TranscriptWindow, by read: TranscriptWindow) -> Int? {
+        if read.end < held.offset { return read.end }
+        let start = max(held.offset, read.offset)
+        let end = min(held.offset + held.serverTurns.count, read.offset + read.serverTurns.count)
+        // Nothing both hold (the read starts past the held turns), or a
+        // fingerprint can't be computed: no verdict.
+        guard start <= end,
+              let heldBefore = held.fingerprint(before: start),
+              let readBefore = read.fingerprint(before: start)
+        else { return nil }
+        if heldBefore != readBefore { return start }
+        return (start..<end).first { index in
+            let mine = held.turns[index - held.offset]
+            let theirs = read.turns[index - read.offset]
+            return mine.role != theirs.role || mine.serverMillis != theirs.serverMillis
+        }
+    }
+
+    /// `outcome` compared with `held`, what was held when it was asked for.
+    static func compared(_ outcome: Outcome, with held: TranscriptWindow?) -> Outcome {
+        guard let held, let from = rewrite(of: held, by: outcome.window) else { return outcome }
+        var outcome = outcome
+        outcome.rewrittenFrom = from
+        let newestHeld = held.serverTurns.compactMap(\.serverMillis).max()
+        if let last = outcome.window.turns.last?.serverMillis {
+            outcome.rewriteAddsNewer = newestHeld.map { last > $0 } ?? true
+        }
+        return outcome
     }
 
     /// Joins `response` (the answer to `request`) to `held`. `nil` when it
@@ -203,19 +274,19 @@ enum TranscriptSync {
     }
 
     /// Refresh `held` against the server: the delta when it joins, else a
-    /// fresh tail window.
+    /// fresh tail window. Either says whether it rewrote the held history.
     static func fetch(client: CodegClient, id: Int, held: TranscriptWindow?, overlap: Int) async throws -> Outcome {
         let request = request(for: held, overlap: overlap)
         let response = try await client.conversationDetailTimed(id: id, window: request)
         if var outcome = merge(held: held, request: request, response: response.detail) {
             outcome.timing = response.timing
-            return outcome
+            return compared(outcome, with: held)
         }
         let fresh = try await client.conversationDetailTimed(id: id, window: .tail(tailTurns))
         // A tail request never fails to "join".
         var outcome = merge(held: nil, request: .tail(tailTurns), response: fresh.detail)!
         outcome.timing = fresh.timing
-        return outcome
+        return compared(outcome, with: held)
     }
 
     /// The page before `held` joined in front of it, or `nil` when it doesn't

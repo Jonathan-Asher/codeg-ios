@@ -1146,15 +1146,18 @@ final class SessionDetailViewModel {
         if let lost = entry.historyUnavailable { enterHistoryUnavailable(lost) }
     }
 
-    /// Adopt a fetched window. A response that continues the held window but
-    /// ends before it is a stale read (the server hasn't written what this
-    /// screen showed yet), so it never takes turns away. A fresh window or a
-    /// whole transcript replaces what is held, only growing it unless
-    /// `allowShrink` (an authoritative reload).
+    /// Adopt a fetched window. A response that continues the held history
+    /// but ends before it is a stale read (the server hasn't written what
+    /// this screen showed yet), so it never takes turns away. A fresh window
+    /// or a whole transcript replaces what is held, only growing it unless
+    /// `allowShrink` (an authoritative reload). A response that rewrote the
+    /// held history (a message edited in place elsewhere rewound the
+    /// conversation) always replaces it, shorter or not
+    /// (``TranscriptSync/Outcome/replaces(heldEnd:allowShrink:)``).
     @discardableResult
     private func adoptWindow(_ outcome: TranscriptSync.Outcome, allowShrink: Bool) -> Bool {
         let window = outcome.window
-        if window.end < heldEnd, outcome.continuesHeld || !allowShrink { return false }
+        guard outcome.replaces(heldEnd: heldEnd, allowShrink: allowShrink) else { return false }
         // The agent deleted this session's history: the server has nothing
         // to send again, so the copy this iPhone kept is never replaced by
         // its empty (or shorter) transcript.
@@ -1164,6 +1167,9 @@ final class SessionDetailViewModel {
         windowPrefixHash = window.prefixHash
         windowTotal = window.total
         turns = window.turns
+        // A reader scrolled up hasn't seen what replaced the turns from
+        // where the histories part.
+        if let from = outcome.rewrittenFrom, !isPinnedToBottom { seenTurnEnd = min(seenTurnEnd, from) }
         inFlightPromptID = outcome.detail.inFlightUserTurnId
         // What shows is the server's copy as of now, whichever read brought
         // it (a turn's refresh, a reconcile): nothing left to update.
@@ -3380,8 +3386,9 @@ final class SessionDetailViewModel {
         summary = detail.summary
         sessionStats = detail.sessionStats ?? sessionStats
         // Adopt only a transcript that genuinely advanced past our pre-turn
-        // baseline AND ends with a real reply — never a stale read.
-        guard outcome.window.end > heldEnd, Self.transcriptHasReply(outcome.window.turns) else { return false }
+        // baseline (or rewrote it with newer turns: an edit elsewhere rewound
+        // the conversation) AND ends with a real reply — never a stale read.
+        guard outcome.advances(past: heldEnd), Self.transcriptHasReply(outcome.window.turns) else { return false }
         isTurnActive = false
         clearInteractivePrompts()
         live.isStreaming = false
@@ -3642,10 +3649,12 @@ final class SessionDetailViewModel {
 
                 // Adopt only once the transcript has genuinely advanced for THIS
                 // turn: it must have grown past the baseline (so a stale read that
-                // merely ends with an older reply can't masquerade as ours) and —
-                // when there's a streamed reply to protect — end with a non-empty
+                // merely ends with an older reply can't masquerade as ours), or,
+                // when an edit elsewhere rewound the conversation so it is now
+                // shorter, rewritten it with turns newer than any held — and,
+                // when there's a streamed reply to protect, end with a non-empty
                 // assistant turn.
-                let advanced = outcome.window.end > baselineEnd
+                let advanced = outcome.advances(past: baselineEnd)
                 if advanced, !mustPreserveReply || Self.transcriptHasReply(outcome.window.turns) {
                     adoptWindow(outcome, allowShrink: false)
                     pendingUserTurns.removeAll()

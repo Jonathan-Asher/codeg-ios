@@ -3228,6 +3228,61 @@ rules) and `conversation_draft_service.rs` on the server.
   macOS with the command-line `swiftc`. `DraftSyncSessionTests`: a session
   screen against a mock codeg server.
 
+### A conversation rewound by an edit elsewhere
+
+codeg's desktop (branch `feat/rewind-edit`, after 0.52.1-fork.269) edits a
+sent message in place where the agent offers `_session/rewind`: the backend
+cuts the agent's session back to just before the message and sends the
+edited text in the same session, so the conversation's history ends sooner
+than before (the edited message and every turn after it are replaced). The
+server reads the agent's transcript again once the adapter's rewind marker
+appears; the detail itself carries no rewind flag or revision.
+
+The iPhone took any read that ended before what it held as a stale one
+([Opening long sessions](#opening-long-sessions)), so it kept the dropped
+turns, without the edit, until the conversation grew past its old length. A
+turn run here meanwhile reconciled only with a transcript longer than the one
+held, so it gave up and added its reply after the dropped turns.
+
+- **The signal** (`TranscriptSync.rewrite(of:by:)` in
+  `Features/SessionDetail/TranscriptWindow.swift`). Each read is compared with
+  what was held when it was asked for, the way the server's prefix
+  fingerprint compares turns: role and exact server time
+  (`MessageTurn.serverMillis`). An edited message is written after the one it
+  replaces, so its time never matches. The fingerprints before the turns both
+  hold are compared first (a rewrite before the held window), then the shared
+  turns one by one; the first that differs is where the histories part
+  (`Outcome.rewrittenFrom`). A read that ends before the first held turn
+  rewrote it as well. Turns only the phone has (a reply never reconciled)
+  never count. A read that only lacks the held window's last turns is the
+  same history, late: still a stale read.
+- **Adopting** (`Outcome.replaces(heldEnd:allowShrink:)`). A shorter read
+  replaces what is held when it rewrote it, on every path: `adoptWindow`
+  (opening, coming back, reconciles, jumps), the prefetcher's saved copies,
+  and the reconcile after a turn. A shorter read that continues the held
+  history is still never taken, and a fresh shorter window still only where
+  the caller says the read is authoritative.
+- **After a turn** (`Outcome.advances(past:)`). The reconcile still waits for
+  a transcript that ends with a reply; it now also takes one that rewrote the
+  held history and ends with a turn written after every turn held
+  (`rewriteAddsNewer`), as the reply of a turn run on the rewound
+  conversation is. A rewritten read that ends with an older turn (the reply
+  not written yet) is waited on like a short one.
+- **New messages.** A reader scrolled up hasn't seen what replaced the turns
+  from where the histories part: `seenTurnEnd` goes back to that point, so
+  the jump button says New messages.
+- **Limit.** Between the cut and the edited message reaching the agent's
+  transcript, or for good when that message fails, the server's history is
+  just the held one cut short, which reads exactly like a stale read and is
+  left alone; the next read after the edited message is written replaces it.
+  A server-side signal (a history revision in the detail, or the rewind
+  marker itself) would close that gap.
+- **Tests.** `TranscriptSyncPlanTests` (a late or later copy against an edit,
+  a compaction, a turn only the phone has, `replaces` and `advances`) and
+  `TranscriptWindowSessionTests` (the screen on coming back, a turn finished
+  on a conversation rewound elsewhere, the prefetcher; a stale read of the
+  rewound conversation still changes nothing).
+
 ## Session lists
 
 The Chats folder cards, a folder's full list, Activity and Search share one
@@ -3543,7 +3598,9 @@ What changed:
   exact `timestamp_millis`). A response that doesn't join means the history
   was rewritten (a compaction), and the screen starts over from a fresh
   window. A response that joins but ends before the screen is a stale read
-  and never takes turns away. A turn only the phone has (a reply that was
+  and never takes turns away, unless its turns differ from the held ones
+  ([A conversation rewound by an edit elsewhere](#a-conversation-rewound-by-an-edit-elsewhere)).
+  A turn only the phone has (a reply that was
   never reconciled) is never part of a fingerprint and is fetched again. A
   server without windows answers with the whole transcript, used as before.
   Each turn keeps the server's exact milliseconds (`MessageTurn.serverMillis`,

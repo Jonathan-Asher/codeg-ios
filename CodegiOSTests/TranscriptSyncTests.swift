@@ -49,6 +49,28 @@ final class WindowedTranscriptServer: @unchecked Sendable {
         }
     }
 
+    /// Turns written now: a minute after the last one there, a second apart.
+    func write(_ added: [(role: String, text: String)]) {
+        lock.withLock {
+            let base = (_turns.last.flatMap { TranscriptTime.millis($0.timestamp) } ?? 1_791_129_600_000) + 60_000
+            for (offset, turn) in added.enumerated() {
+                let millis = base + Int64(offset) * 1_000
+                _turns.append(Turn(id: "turn-\(_turns.count)", role: turn.role,
+                                   timestamp: TranscriptTime.string(millis: millis), text: turn.text))
+            }
+        }
+    }
+
+    /// The prompt at `index` edited in place, as codeg does where the agent
+    /// rewinds its session: it and every turn after it give way to the
+    /// edited prompt and its replies, written now.
+    func rewind(at index: Int, prompt: String, replies: [String]) {
+        lock.withLock { _turns.removeSubrange(index...) }
+        var added: [(role: String, text: String)] = [(role: "user", text: prompt)]
+        added += replies.map { (role: "assistant", text: $0) }
+        write(added)
+    }
+
     func install(on server: MockCodegServer, conversationID: Int = Fixtures.conversationID) {
         server.on("get_folder_conversation") { [unowned self] call in .body(self.detail(call.body, id: conversationID)) }
         server.on("get_folder_conversation_turns") { [unowned self] call in .body(self.page(call.body)) }
@@ -285,6 +307,111 @@ final class TranscriptSyncPlanTests: XCTestCase {
         XCTAssertNil(TranscriptSync.prepend(page: page, to: held), "the history before the window changed")
     }
 
+    // MARK: A shorter read: stale, or a history rewound by an edit
+
+    /// A transcript of `count` turns, a prompt every fifth, a second apart.
+    private func history(_ count: Int) -> [MessageTurn] {
+        window(offset: 0, count: count, prefixHash: TranscriptFingerprint.empty).turns
+    }
+
+    /// `all[offset ..< end]` as the server sends it, with the fingerprint of
+    /// the turns before it.
+    private func slice(_ all: [MessageTurn], _ range: Range<Int>) -> TranscriptWindow {
+        let before = TranscriptFingerprint.extend(TranscriptFingerprint.empty, over: all[..<range.lowerBound])
+        return TranscriptWindow(offset: range.lowerBound, prefixHash: before, total: all.count,
+                                turns: Array(all[range]))
+    }
+
+    /// `all` with the prompt at `index` edited in place: it and every turn
+    /// after it replaced by the edited prompt and a reply, written an hour on.
+    private func edited(_ all: [MessageTurn], at index: Int) -> [MessageTurn] {
+        let later = 1_791_129_600_000 + 3_600_000 + Int64(all.count) * 1000
+        return Array(all[..<index]) + [
+            MessageTurn(id: "turn-\(index)", role: .user, blocks: [.text("edited")], timestamp: Date(),
+                        serverMillis: later),
+            MessageTurn(id: "turn-\(index + 1)", role: .assistant, blocks: [.text("reply")], timestamp: Date(),
+                        serverMillis: later + 1000),
+        ]
+    }
+
+    func testALaterOrALateCopyOfTheSameHistoryRewritesNothing() {
+        let all = history(200)
+        let held = slice(all, 80..<200)
+        XCTAssertNil(TranscriptSync.rewrite(of: held, by: slice(all, 80..<195)), "a late copy, shorter")
+        XCTAssertNil(TranscriptSync.rewrite(of: held, by: slice(all, 70..<190)), "a late fresh tail")
+        XCTAssertNil(TranscriptSync.rewrite(of: held, by: slice(history(203), 80..<203)), "a later copy")
+        XCTAssertNil(TranscriptSync.rewrite(of: held, by: slice(history(400), 280..<400)), "a tail past the held turns")
+    }
+
+    func testAMessageEditedInPlaceRewritesFromWhereItWas() {
+        let all = history(200)
+        let held = slice(all, 80..<200)
+        XCTAssertEqual(TranscriptSync.rewrite(of: held, by: slice(edited(all, at: 195), 80..<197)), 195,
+                       "the continuation of the held window, shorter")
+        XCTAssertEqual(TranscriptSync.rewrite(of: held, by: slice(edited(all, at: 100), 0..<102)), 100,
+                       "a fresh tail: the edit inside the held turns")
+        XCTAssertEqual(TranscriptSync.rewrite(of: held, by: slice(edited(all, at: 60), 60..<62)), 62,
+                       "the edit before the held window, which the read no longer reaches")
+        var compacted = all
+        compacted.remove(at: 40)
+        XCTAssertEqual(TranscriptSync.rewrite(of: held, by: slice(compacted, 90..<199)), 90,
+                       "a turn before both windows is gone: their fingerprints part")
+    }
+
+    func testATurnOnlyThePhoneHasIsNoRewrite() {
+        let all = history(200)
+        var held = slice(all, 80..<200)
+        held.turns.append(MessageTurn(id: "local", role: .assistant, blocks: [.text("kept")], timestamp: Date()))
+        XCTAssertNil(TranscriptSync.rewrite(of: held, by: slice(all, 80..<200)))
+        XCTAssertNil(TranscriptSync.rewrite(of: held, by: slice(history(202), 80..<202)), "the server's copy of it")
+    }
+
+    func testARewriteAddsNewerTurnsOnlyWhenItEndsWithOne() throws {
+        let all = history(200)
+        let held = slice(all, 80..<200)
+        let rewound = try TranscriptSync.compared(outcome(slice(edited(all, at: 195), 80..<197), continuing: true),
+                                              with: held)
+        XCTAssertEqual(rewound.rewrittenFrom, 195)
+        XCTAssertTrue(rewound.rewriteAddsNewer, "the edited prompt's reply is newer than every held turn")
+        XCTAssertTrue(rewound.advances(past: 200))
+
+        // A turn taken out in the middle: rewritten, but nothing newer.
+        var trimmed = all
+        trimmed.remove(at: 150)
+        let older = try TranscriptSync.compared(outcome(slice(trimmed, 80..<199), continuing: true), with: held)
+        XCTAssertEqual(older.rewrittenFrom, 150)
+        XCTAssertFalse(older.rewriteAddsNewer)
+        XCTAssertFalse(older.advances(past: 200))
+
+        let stale = try TranscriptSync.compared(outcome(slice(all, 80..<195), continuing: true), with: held)
+        XCTAssertNil(stale.rewrittenFrom)
+        XCTAssertFalse(stale.advances(past: 200))
+    }
+
+    func testOnlyARewriteOrAnAuthoritativeFreshWindowEndsSooner() throws {
+        let all = history(200)
+        let held = slice(all, 80..<200)
+        let stale = try TranscriptSync.compared(outcome(slice(all, 80..<195), continuing: true), with: held)
+        XCTAssertFalse(stale.replaces(heldEnd: 200, allowShrink: true), "a stale read never takes turns away")
+        XCTAssertFalse(stale.replaces(heldEnd: 200, allowShrink: false))
+
+        let freshTail = try TranscriptSync.compared(outcome(slice(all, 75..<195), continuing: false), with: held)
+        XCTAssertTrue(freshTail.replaces(heldEnd: 200, allowShrink: true), "a reload, as before")
+        XCTAssertFalse(freshTail.replaces(heldEnd: 200, allowShrink: false))
+
+        let rewound = try TranscriptSync.compared(outcome(slice(edited(all, at: 195), 80..<197), continuing: true),
+                                              with: held)
+        XCTAssertTrue(rewound.replaces(heldEnd: 200, allowShrink: true))
+        XCTAssertTrue(rewound.replaces(heldEnd: 200, allowShrink: false), "even where only growth was taken")
+
+        let longer = try TranscriptSync.compared(outcome(slice(history(203), 80..<203), continuing: true), with: held)
+        XCTAssertTrue(longer.replaces(heldEnd: 200, allowShrink: false))
+    }
+
+    private func outcome(_ window: TranscriptWindow, continuing: Bool) throws -> TranscriptSync.Outcome {
+        try TranscriptSync.Outcome(detail: detail(turns: window.turns), window: window, continuesHeld: continuing)
+    }
+
     private func extraTurn(_ index: Int) -> MessageTurn {
         MessageTurn(id: "turn-\(index)", role: .assistant, blocks: [.text("new \(index)")], timestamp: Date(),
                     serverMillis: 1_791_129_600_000 + Int64(index) * 1000)
@@ -324,8 +451,8 @@ final class TranscriptWindowSessionTests: XCTestCase {
         try? FileManager.default.removeItem(at: cacheRoot)
     }
 
-    private func makeModel(cache: TranscriptCache? = nil) -> SessionDetailViewModel {
-        let factory = StreamFactory([])
+    private func makeModel(cache: TranscriptCache? = nil,
+                           factory: StreamFactory = StreamFactory([])) -> SessionDetailViewModel {
         let model = SessionDetailViewModel(client: server.client, conversationID: Fixtures.conversationID,
                                            makeEventStream: { _ in factory.make() }, transcriptCache: cache)
         models.append(model)
@@ -414,6 +541,71 @@ final class TranscriptWindowSessionTests: XCTestCase {
         XCTAssertEqual(model.turns, shown, "a server behind the screen leaves the screen alone")
     }
 
+    func testAMessageEditedElsewhereRewindsTheConversationHere() async {
+        transcript = WindowedTranscriptServer(count: 200)
+        transcript.install(on: server)
+        let model = makeModel()
+        await model.load()
+        let kept = Array(model.turns.prefix(195 - model.turnsOffset))
+        model.setPinnedToBottom(false)
+
+        // The message at 195 edited in place on the desktop: the agent's
+        // session was rewound, so the conversation is now shorter.
+        transcript.rewind(at: 195, prompt: "Edited prompt", replies: ["Edited reply"])
+        await model.refreshOnForeground()
+
+        XCTAssertEqual(model.turnsOffset + model.turns.count, 197, "the turns the edit dropped are gone")
+        XCTAssertEqual(text(model.turns[195 - model.turnsOffset]), "Edited prompt")
+        XCTAssertEqual(text(model.turns.last), "Edited reply")
+        XCTAssertEqual(Array(model.turns.prefix(195 - model.turnsOffset)), kept, "the turns before it stay")
+        XCTAssertTrue(model.hasNewMessagesBelow, "what replaced them is new to a reader scrolled up")
+
+        // A stale read of the rewound conversation still takes nothing away.
+        let shown = model.turns
+        transcript.visibleCount = 196
+        await model.refreshOnForeground()
+        XCTAssertEqual(model.turns, shown)
+    }
+
+    /// The reconcile after a turn only took a transcript that grew past
+    /// what the screen held, so a conversation rewound elsewhere kept its
+    /// dropped turns, with the reply added after them.
+    func testATurnOnAConversationRewoundElsewhereShowsTheRewoundHistory() async {
+        transcript = WindowedTranscriptServer(count: 30)
+        transcript.install(on: server)
+        server.on("acp_connect") { _ in .body(#""conn-1""#) }
+        let factory = StreamFactory([.attach(Fixtures.snapshot(status: "connected"))])
+        let model = makeModel(factory: factory)
+        await model.load()
+        XCTAssertEqual(model.turns.count, 30)
+
+        // The message at 25 was edited on the desktop; this screen hasn't
+        // read the transcript since.
+        transcript.rewind(at: 25, prompt: "Edited prompt", replies: ["Edited reply"])
+        model.draft = "And then?"
+        model.sendFromComposer()
+        let prompted = await eventually { self.server.calls("acp_prompt").count == 1 }
+        XCTAssertTrue(prompted)
+        XCTAssertEqual(model.turnsOffset + model.turns.count, 30, "nothing read the transcript before the turn ended")
+
+        let socket = factory.opened[0]
+        socket.push(Wire.delta("Done."))
+        transcript.write([(role: "user", text: "And then?"), (role: "assistant", text: "Done.")])
+        socket.push(Wire.turnComplete)
+
+        let reconciled = await eventually { model.liveTurn == nil && model.pendingUserTurns.isEmpty }
+        XCTAssertTrue(reconciled)
+        XCTAssertEqual(model.turnsOffset + model.turns.count, 29,
+                       "the server's rewound conversation, not the old one with the reply added")
+        XCTAssertEqual(text(model.turns[25 - model.turnsOffset]), "Edited prompt")
+        XCTAssertEqual(text(model.turns.last), "Done.")
+    }
+
+    private func text(_ turn: MessageTurn?) -> String? {
+        guard case .text(let text)? = turn?.blocks.first else { return nil }
+        return text
+    }
+
     func testAnOlderServerStillGetsTheWholeTranscript() async {
         transcript = WindowedTranscriptServer(count: 30)
         transcript.legacy = true
@@ -477,6 +669,61 @@ final class TranscriptWindowSessionTests: XCTestCase {
             await cache.load(serverKey: key, conversationID: Fixtures.conversationID)?.turns.last?.id == "turn-253"
         }
         XCTAssertTrue(updated, "the cache holds what the screen now shows")
+    }
+
+    /// The prefetcher refreshes a saved copy after a turn: a stale read never
+    /// shortens it, a conversation rewound by an edit elsewhere does.
+    func testThePrefetcherKeepsARewoundHistoryButNotAStaleRead() async throws {
+        transcript = WindowedTranscriptServer(count: 200)
+        transcript.install(on: server)
+        let cache = TranscriptCache(root: cacheRoot)
+        let key = TranscriptCache.serverKey(for: server.client)
+        let id = Fixtures.conversationID
+        let first = try await TranscriptSync.fetch(client: server.client, id: id, held: nil, overlap: 0)
+        await cache.save(CachedTranscript(
+            conversationID: id, savedAt: Date(), summary: first.detail.summary,
+            selectorState: first.detail.summary.selectorState, sessionStats: nil, folder: nil,
+            turnsOffset: first.window.offset, prefixHash: first.window.prefixHash, turnsTotal: first.window.total,
+            turns: first.window.turns
+        ), serverKey: key)
+        let savedEnd = await cache.load(serverKey: key, conversationID: id)?.window.end
+        XCTAssertEqual(savedEnd, 200)
+
+        let prefetcher = TranscriptPrefetcher(cache: cache)
+        var updated = Date().addingTimeInterval(-3600)
+        // Activity sees the session again, with a turn finished since.
+        func turnFinished() throws {
+            updated = updated.addingTimeInterval(60)
+            let json = """
+            {"id": \(id), "folder_id": 1, "title": "Long session", "agent_type": "claude_code",
+             "status": "pending_review", "message_count": 4, "created_at": "2026-10-04T16:00:00Z",
+             "updated_at": "\(TranscriptTime.string(date: updated))", "turn_state": null}
+            """
+            let summary = try CodegJSON.decoder.decode(ConversationSummary.self, from: Data(json.utf8))
+            prefetcher.activityRefreshed(client: server.client, shown: [summary], excluding: [])
+        }
+        try turnFinished() // the first sighting only records it
+
+        transcript.visibleCount = 195
+        let reads = windowRequests().count
+        try turnFinished()
+        let asked = await eventually { self.windowRequests().count > reads }
+        XCTAssertTrue(asked)
+        try? await Task.sleep(for: .milliseconds(400))
+        let afterStale = await cache.load(serverKey: key, conversationID: id)?.window.end
+        XCTAssertEqual(afterStale, 200, "a server behind the saved copy leaves it alone")
+
+        transcript.visibleCount = nil
+        transcript.rewind(at: 195, prompt: "Edited prompt", replies: ["Edited reply"])
+        // Again until the refresh before has let go.
+        let rewound = await eventuallyAsync {
+            try? turnFinished()
+            try? await Task.sleep(for: .milliseconds(100))
+            return await cache.load(serverKey: key, conversationID: id)?.window.end == 197
+        }
+        XCTAssertTrue(rewound, "the saved copy follows the edit")
+        let entry = await cache.load(serverKey: key, conversationID: id)
+        XCTAssertEqual(entry.flatMap { text($0.turns[195 - $0.turnsOffset]) }, "Edited prompt")
     }
 
     /// Poll an async condition until it holds or `timeout` passes.

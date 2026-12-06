@@ -721,6 +721,22 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Fixed
 
+- A message edited on the desktop shows here as edited (2026-12-06). codeg
+  can now edit a sent message in place where the agent rewinds its session:
+  the edited message and every turn after it are replaced in the same
+  session, so the conversation gets shorter. The iPhone took any shorter
+  transcript for a server that hadn't caught up yet, so it kept showing the
+  replaced messages, without the edit, until the conversation grew past its
+  old length, and a reply finished here was added after them. Now a shorter
+  transcript whose turns differ from the ones shown (each turn's exact time,
+  which an edited message never shares with the one it replaces) takes their
+  place: on opening or coming back to a session, after a turn, and in the
+  saved copies of Activity's sessions. A reader scrolled up gets New
+  messages for what replaced them. A transcript that only lacks the latest
+  turns is still a server catching up and changes nothing, so in the moment
+  between the edit and the edited message reaching the agent's history (or
+  when that message fails) the conversation still shows as before.
+
 - A server that doesn't answer no longer leaves a message hanging (1.4.13,
   2026-11-30). On mobile data the link to the codeg server can go one-way for
   minutes: the iPhone's requests reach it, its answers never come back. A

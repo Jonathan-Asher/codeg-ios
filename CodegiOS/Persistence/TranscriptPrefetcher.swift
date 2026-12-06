@@ -77,11 +77,12 @@ final class TranscriptPrefetcher {
             guard !Task.isCancelled else { return }
             if let entry = await cache.load(serverKey: key, conversationID: id) {
                 // Only a window from a server with windows: an older server
-                // would send the whole transcript.
+                // would send the whole transcript. A stale read never
+                // shortens the saved copy; a history rewound by an edit does.
                 guard entry.prefixHash != nil,
                       let outcome = try? await TranscriptSync.fetch(client: client, id: id, held: entry.window,
                                                                     overlap: TranscriptSync.liveOverlap),
-                      outcome.window.end >= entry.window.end || !outcome.continuesHeld
+                      outcome.replaces(heldEnd: entry.window.end, allowShrink: true)
                 else { continue }
                 if outcome.window.prefixHash != nil { TranscriptSync.noteWindowed(serverKey: key) }
                 await cache.save(Self.entry(id: id, outcome: outcome, folder: entry.folder), serverKey: key)
