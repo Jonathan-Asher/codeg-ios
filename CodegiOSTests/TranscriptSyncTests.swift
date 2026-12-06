@@ -451,8 +451,8 @@ final class TranscriptWindowSessionTests: XCTestCase {
         try? FileManager.default.removeItem(at: cacheRoot)
     }
 
-    private func makeModel(cache: TranscriptCache? = nil,
-                           factory: StreamFactory = StreamFactory([])) -> SessionDetailViewModel {
+    private func makeModel(cache: TranscriptCache? = nil, factory: StreamFactory? = nil) -> SessionDetailViewModel {
+        let factory = factory ?? StreamFactory([])
         let model = SessionDetailViewModel(client: server.client, conversationID: Fixtures.conversationID,
                                            makeEventStream: { _ in factory.make() }, transcriptCache: cache)
         models.append(model)
