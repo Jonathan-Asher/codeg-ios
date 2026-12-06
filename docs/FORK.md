@@ -3228,7 +3228,7 @@ rules) and `conversation_draft_service.rs` on the server.
   macOS with the command-line `swiftc`. `DraftSyncSessionTests`: a session
   screen against a mock codeg server.
 
-### A conversation rewound by an edit elsewhere
+### A conversation rewound by an edit elsewhere (1.4.15)
 
 codeg's desktop (branch `feat/rewind-edit`, after 0.52.1-fork.269) edits a
 sent message in place where the agent offers `_session/rewind`: the backend
@@ -3599,7 +3599,7 @@ What changed:
   was rewritten (a compaction), and the screen starts over from a fresh
   window. A response that joins but ends before the screen is a stale read
   and never takes turns away, unless its turns differ from the held ones
-  ([A conversation rewound by an edit elsewhere](#a-conversation-rewound-by-an-edit-elsewhere)).
+  ([A conversation rewound by an edit elsewhere](#a-conversation-rewound-by-an-edit-elsewhere-1415)).
   A turn only the phone has (a reply that was
   never reconciled) is never part of a fingerprint and is fetched again. A
   server without windows answers with the whole transcript, used as before.

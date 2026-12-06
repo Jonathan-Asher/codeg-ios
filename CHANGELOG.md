@@ -721,7 +721,7 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Fixed
 
-- A message edited on the desktop shows here as edited (2026-12-06). codeg
+- A message edited on the desktop shows here as edited (1.4.15, 2026-12-06). codeg
   can now edit a sent message in place where the agent rewinds its session:
   the edited message and every turn after it are replaced in the same
   session, so the conversation gets shorter. The iPhone took any shorter
