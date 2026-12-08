@@ -2171,6 +2171,77 @@ now also searches what the messages say, with the index codeg's desktop ⌘K
   older turn (one page), a hit asked for before the load, a turn that isn't
   there, a notification winning, and the row picked in a reply.
 
+### Search on every server
+
+`Features/Search/ServerSearch.swift` (`SearchScope`, `SearchTarget`,
+`SearchTiming`, `SearchDeadline`, `ServerSearchPart`, `SearchResults`),
+`Features/Search/SearchModel.swift`, `Features/Search/SearchView.swift`,
+`AppModel.searchTargets` and `AppModel.openSearchResult`. With two or more
+servers saved, Search looks on all of them at once, not only on the selected
+one. Nothing changed on the codeg side: each server is asked with the same
+`list_all_conversations` (`search`) and `message_search` as before.
+
+- **The scope.** A segmented switch above the results, "All Servers | <the
+  selected server>", shown with two or more servers. All Servers is the
+  default; the choice is remembered (`SearchScope`, key `codeg.search.scope`,
+  `AppModel.searchScope`). With one server there is no switch and the search
+  is that server's, as before. A server without its token is left out.
+- **Each server on its own.** `SearchModel.search` asks every server at once,
+  each in its own task: its titles (with its folder names) and its messages
+  side by side, each under its own deadline (`SearchTiming`: 6 s for the
+  titles, 10 s for the messages, `SearchDeadline` cancels the request). What a
+  server finds shows the moment it comes, so the box's results are on screen
+  while the Mac is still asked; "Searching jonathanashurov…" says which servers
+  are still out. A new query drops the answers to the old one (a generation
+  count), and the previous results stay on screen until a server answers the
+  new words, so the list doesn't blank between keystrokes.
+- **A server that doesn't answer.** No answer to its titles within 6 s, or
+  no connection at all (a laptop asleep, a link gone one-way), is "not
+  reachable": a quiet line over the results, "jonathanashurov not
+  reachable", with Try Again, and its message search is dropped. A refusal
+  (a token the server no longer takes, a server error) reads "Couldn’t
+  search jonathanashurov". The other servers' results show regardless. Try
+  Again asks that server alone (only its message search when only that
+  failed: "Couldn’t search messages on …"). When every server fails, the
+  screen says so with one Try Again; with one server it reads as before.
+- **Merging.** `SearchResults.merge`: title matches most recent first
+  (`recency`, as on one server; ties by the saved servers' order, then the
+  newer id), never server first. Message hit cards best first: each server
+  ranks its own (BM25), and the lists are merged by each session's best hit,
+  so a server's own order is always kept. Each result carries its server's
+  name as a caption (`SessionRow.serverName`, and `MessageHitCard.serverName`
+  under the details line) whenever the search covers several servers.
+- **Ids collide.** Two servers can both have a conversation 302. Results,
+  the unfolded hit cards and the marked row are keyed by `ServerSessionKey`
+  (server, conversation id); the marked row is the session opened last,
+  which is on the selected server. Another server's rows offer Open and Copy
+  Title only (the long-press actions act on the selected server) and read no
+  attention from the app-wide store.
+- **Opening a result.** `AppModel.openSearchResult`: a result on another
+  server selects that server first, as a codeg link or a notification from
+  another server does (the whole app follows and the stacks start over),
+  then opens the session on top of the search, at its message for a message
+  hit. The results live in `AppModel.search`, not in the screen, so Back
+  returns to the same results, still on All Servers, and the same search is
+  not sent again when the screen is built anew. On iPad the search pushed in
+  the content column stays there and the session fills the detail column.
+- **Strings.** In the string catalog with zh-Hans: the switch's label, the
+  empty screen's line for several servers, "%@ not reachable", "Couldn’t
+  search %@", "Couldn’t search messages on %@." and "Searching %@…".
+- **Tests.** `CodegiOSTests/SearchAllServersTests.swift`: the scope, its
+  default and memory, and the targets it gives; merging titles and message
+  hits across servers (the order, the captions, colliding ids); notes for a
+  server that failed, pending servers and the rules for the Messages
+  section; the deadline (a slow operation times out and is cancelled);
+  against mock servers, a fast server's results showing while a slow one is
+  held until its deadline, a server coming back on Try Again, a refusal, a
+  message search asked again alone, the same search not sent twice, and the
+  old results kept until a server answers new words; opening a result on
+  another server on iPhone and iPad, and a message hit there. Screenshots:
+  `search-all-servers` (`-light`, `-dark`) and
+  `search-all-servers-unreachable-light` in the `session-list-screenshots`
+  artifact.
+
 ### Selecting text (1.3.29)
 
 `Features/SessionDetail/Rendering/SelectText.swift` (the menu items, the

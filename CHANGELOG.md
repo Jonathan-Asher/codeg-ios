@@ -12,6 +12,17 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Added
 
+- Search every server at once. With two or more codeg servers saved, the
+  Search tab looks for sessions and messages on all of them, and each
+  result says which server it is on. Results are sorted by how recent or
+  how good a match they are, not by server. A server that answers quickly
+  shows its results at once; one that doesn't answer within a few seconds
+  (a Mac asleep, say) gets a quiet "not reachable" line with Try Again
+  while the others' results stay. Tapping a result opens it on its own
+  server, switching to that server as a codeg link does, and Back returns
+  to the same results. A switch above the results picks All Servers or just
+  the current server; All Servers is the default and the choice is
+  remembered.
 - Set API keys on your codeg servers from the iPhone (1.4.14, 2026-12-05).
   Settings › API Keys lists your saved servers, and each one's screen,
   headed with the server's name, shows the dictation clean-up and

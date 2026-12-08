@@ -380,19 +380,36 @@ struct RootView: View {
 
     private var searchTab: some View {
         NavigationStack(path: navPath(.search)) {
-            SearchView(
-                client: model.selectedClient(),
-                markedConversationID: model.markedConversationID,
-                request: model.searchRequest,
-                onRequestHandled: { model.searchRequestHandled($0) },
-                onOpen: { model.open(.conversation($0)) },
-                onOpenMessage: { model.openMessage(conversationID: $0, jump: $1) }
-            )
-            .id(model.selectedServerID)
-            .navigationDestination(for: Route.self) { route in
-                routeDestination(route)
-            }
+            // Not rebuilt per server: the results live in `model.search`, and
+            // a result on another server selects it and opens on top of them.
+            searchScreen(request: model.searchRequest, onRequestHandled: { model.searchRequestHandled($0) })
+                .navigationDestination(for: Route.self) { route in
+                    routeDestination(route)
+                }
         }
+    }
+
+    /// The search (the Search tab, or pushed in the iPad's content column):
+    /// every saved server or the selected one, each result opening on its
+    /// own server.
+    private func searchScreen(request: SearchRequest?,
+                              onRequestHandled: ((SearchRequest) -> Void)?) -> some View {
+        SearchView(
+            model: model.search,
+            targets: model.searchTargets(),
+            scopeSwitch: searchScopeSwitch,
+            selectedServerID: model.selectedServerID,
+            markedConversationID: model.markedConversationID,
+            request: request,
+            onRequestHandled: onRequestHandled,
+            onOpen: { model.openSearchResult($0, jump: $1) }
+        )
+    }
+
+    /// "All Servers | <server>" over the search, with two or more servers.
+    private var searchScopeSwitch: SearchScopeSwitch? {
+        guard model.serverStore.servers.count > 1, let server = model.selectedServer else { return nil }
+        return SearchScopeSwitch(selectedServerName: server.name, scope: $model.searchScope)
     }
 
     // MARK: - Regular width: three-column split
@@ -515,13 +532,7 @@ struct RootView: View {
                 )
                 .navigationTransition(.zoom(sourceID: group.transitionID, in: chatsCardNamespace))
             case .search(let query):
-                SearchView(
-                    client: client,
-                    markedConversationID: model.markedConversationID,
-                    request: SearchRequest(id: 0, query: query),
-                    onOpen: { model.open(.conversation($0)) },
-                    onOpenMessage: { model.openMessage(conversationID: $0, jump: $1) }
-                )
+                searchScreen(request: SearchRequest(id: 0, query: query), onRequestHandled: nil)
             case .project(let id):
                 ProjectDetailView(
                     client: client,

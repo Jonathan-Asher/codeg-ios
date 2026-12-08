@@ -305,7 +305,7 @@ enum Shot {
             Tab(value: 0) { if selected == 0 { screen } } label: { tabLabel("Chats", "message") }
             Tab(value: 1) { Color.clear } label: { tabLabel("Folders", "folder") }
             Tab(value: 2) { if selected == 2 { screen } } label: { tabLabel("Activity", "waveform") }
-            Tab(value: 3) { Color.clear } label: { tabLabel("Search", "magnifyingglass") }
+            Tab(value: 3) { if selected == 3 { screen } } label: { tabLabel("Search", "magnifyingglass") }
             Tab(value: 4) { Color.clear } label: { tabLabel("Settings", "gearshape") }
         }
         .tint(Theme.accent)

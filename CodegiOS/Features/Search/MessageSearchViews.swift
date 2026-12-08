@@ -8,6 +8,9 @@ import SwiftUI
 struct MessageHitCard: View {
     let group: MessageSearchGroup
     var folderName: String?
+    /// A search of several servers: the server the session is on, as a
+    /// caption under the details line.
+    var serverName: String?
     /// The session open (iPad) or opened last (iPhone), outlined like a row.
     var isSelected = false
     @Binding var isExpanded: Bool
@@ -108,6 +111,7 @@ struct MessageHitCard: View {
                     }
                 }
                 .font(.footnote)
+                if let serverName { ServerCaption(name: serverName) }
             }
         }
     }
@@ -135,6 +139,7 @@ struct MessageHitCard: View {
     private var spokenSession: String {
         var parts = [group.title ?? String(localized: "Untitled session"), group.agentType.displayName]
         if let folderName { parts.append(String(localized: "folder \(folderName)")) }
+        if let serverName { parts.append(String(localized: "server \(serverName)")) }
         return parts.joined(separator: ", ")
     }
 }
@@ -200,6 +205,25 @@ private struct HitRowButtonStyle: ButtonStyle {
     }
 }
 
+/// Which server a result is on, under its details line (as
+/// ``SessionRow`` draws it in a list of several servers).
+struct ServerCaption: View {
+    let name: String
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "desktopcomputer")
+                .font(.caption2)
+            Text(verbatim: name)
+                .font(.caption)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .foregroundStyle(Theme.textTertiary)
+        .accessibilityHidden(true)
+    }
+}
+
 // MARK: - Pieces of the results list
 
 /// "Sessions", "Messages": a section of the search results.
@@ -220,10 +244,28 @@ struct SearchSectionHeader: View {
 /// A quiet line in the results: the short-query hint, "No messages match",
 /// a failed message search with its retry.
 struct SearchNoteRow: View {
-    let text: LocalizedStringKey
+    let text: Text
     var symbol: String?
     var actionTitle: LocalizedStringKey?
     var action: (() -> Void)?
+
+    init(text: LocalizedStringKey, symbol: String? = nil, actionTitle: LocalizedStringKey? = nil,
+         action: (() -> Void)? = nil) {
+        self.init(label: Text(text), symbol: symbol, actionTitle: actionTitle, action: action)
+    }
+
+    /// A line already in the reader's language.
+    init(verbatim: String, symbol: String? = nil, actionTitle: LocalizedStringKey? = nil,
+         action: (() -> Void)? = nil) {
+        self.init(label: Text(verbatim: verbatim), symbol: symbol, actionTitle: actionTitle, action: action)
+    }
+
+    private init(label: Text, symbol: String?, actionTitle: LocalizedStringKey?, action: (() -> Void)?) {
+        text = label
+        self.symbol = symbol
+        self.actionTitle = actionTitle
+        self.action = action
+    }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -232,7 +274,7 @@ struct SearchNoteRow: View {
                     .font(.caption)
                     .foregroundStyle(Theme.textTertiary)
             }
-            Text(text)
+            text
                 .font(.footnote)
                 .foregroundStyle(Theme.textTertiary)
                 .frame(maxWidth: .infinity, alignment: .leading)

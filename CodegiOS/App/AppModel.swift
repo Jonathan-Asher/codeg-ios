@@ -17,6 +17,10 @@ final class AppModel {
     let allServers = AllServersActivity()
     /// What waits on the user on the selected server ("Waiting for you").
     let pending = PendingItemsStore()
+    /// The Search tab's words and results, kept above the screen: a result
+    /// on another server selects that server, which starts the stacks over,
+    /// and Back returns to the same results.
+    let search: SearchModel
 
     /// The session screens' models, kept above the navigation containers so
     /// a rebuilt screen gets the same one (see `SessionModelStore`).
@@ -238,6 +242,7 @@ final class AppModel {
         self.prefetcher = TranscriptPrefetcher(cache: transcriptCache)
         self.actions = SessionActions()
         self.serverIdentities = ServerIdentityStore(defaults: defaults)
+        self.search = SearchModel(defaults: defaults)
         self.snapshotCache = transcriptCache == nil ? nil : .shared
         // Restore the last-used server, falling back to the first. With servers
         // demoted out of the tab bar there is no "pick a server" landing screen
@@ -328,6 +333,50 @@ final class AppModel {
     /// The Search tab took `request`.
     func searchRequestHandled(_ request: SearchRequest) {
         if searchRequest == request { searchRequest = nil }
+    }
+
+    /// Which servers Search searches: every saved server, or the selected
+    /// one (``SearchScope``; All Servers by default with two or more).
+    var searchScope: SearchScope {
+        get { search.scope(serverCount: serverStore.servers.count) }
+        set { search.choose(newValue) }
+    }
+
+    /// The servers a search goes to, with their clients: every saved server
+    /// (All Servers) or the selected one. A server without its token is left
+    /// out.
+    func searchTargets() -> [SearchTarget] {
+        let servers = searchScope == .allServers ? serverStore.servers : (selectedServer.map { [$0] } ?? [])
+        return servers.compactMap { server in
+            serverStore.client(for: server).map { SearchTarget(server: server, client: $0) }
+        }
+    }
+
+    /// A search result: its session on the server it was found on, at its
+    /// message for a message hit. On a server that isn't selected, that
+    /// server is selected first (the whole app follows, as for a codeg
+    /// link or a notification from another server, and the stacks start
+    /// over); then the session opens on top of the search, so Back returns
+    /// to the same results. On iPad the search stays in the content column
+    /// and the session fills the detail column.
+    func openSearchResult(_ key: ServerSessionKey, jump: TranscriptJumpRequest? = nil) {
+        guard serverStore.servers.contains(where: { $0.id == key.server }) else { return }
+        if key.server != selectedServerID {
+            let searchShown = !isCompact && contentPath.contains { route in
+                if case .search = route { return true }
+                return false
+            }
+            selectedServerID = key.server
+            if searchShown {
+                sidebarSection = .chats
+                contentPath = [.search(search.query)]
+            }
+        }
+        if let jump {
+            openMessage(conversationID: key.conversationID, jump: jump)
+        } else {
+            open(.conversation(key.conversationID))
+        }
     }
 
     /// A message search hit: its session, opened at that message (the
