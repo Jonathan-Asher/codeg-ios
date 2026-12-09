@@ -106,6 +106,44 @@ struct ConnectBody: Encodable, Sendable {
     var preferredConfigValues: [String: String]?
 }
 
+/// Body for `acp_preconnect` (codeg fork): open an agent session ahead of
+/// the connect that will use it.
+struct PreconnectBody: Encodable, Sendable {
+    let agentType: AgentType
+    var workingDir: String?
+    let sessionId: String
+}
+
+/// What the server did with `acp_preconnect`.
+enum PreconnectOutcome: Decodable, Equatable, Sendable {
+    /// It is opening the session, parked, for the next connect to take.
+    case opening(connectionId: String)
+    /// A live connection already runs the session.
+    case alreadyOpen(connectionId: String)
+    /// Not now: another open is under way, or the server is busy.
+    case busy
+    /// Nothing to open (or a server without pre-opening).
+    case skipped
+    /// Turned off on the server.
+    case disabled
+
+    private enum CodingKeys: String, CodingKey {
+        case status, connectionId
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let id = try c.decodeIfPresent(String.self, forKey: .connectionId)
+        switch try c.decode(String.self, forKey: .status) {
+        case "opening": self = id.map { .opening(connectionId: $0) } ?? .skipped
+        case "already_open": self = id.map { .alreadyOpen(connectionId: $0) } ?? .skipped
+        case "busy": self = .busy
+        case "disabled": self = .disabled
+        default: self = .skipped
+        }
+    }
+}
+
 struct PromptBody: Encodable, Sendable {
     let connectionId: String
     let blocks: [PromptInputBlock]

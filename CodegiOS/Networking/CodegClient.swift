@@ -269,6 +269,25 @@ struct CodegClient: Sendable {
         return try Self.decodeConnectionID(data)
     }
 
+    /// Have the server open the agent of session `sessionId` in the background
+    /// because the user is about to write to it (codeg fork `acp_preconnect`).
+    /// It starts parked; the `connect` that follows (same agent, folder and
+    /// session) takes it over through the server's dedup instead of starting
+    /// the agent then. Bounded on the server (one such open at a time, none
+    /// while it is busy). A server without it answers 404, read as `.skipped`.
+    @discardableResult
+    func preconnect(agentType: AgentType, workingDir: String?, sessionId: String) async throws -> PreconnectOutcome {
+        let data: Data
+        do {
+            data = try await send("acp_preconnect", body: PreconnectBody(
+                agentType: agentType, workingDir: workingDir, sessionId: sessionId
+            ))
+        } catch APIError.server(let status, _, _) where status == 404 || status == 405 {
+            return .skipped
+        }
+        return (try? CodegJSON.decoder.decode(PreconnectOutcome.self, from: data)) ?? .skipped
+    }
+
     /// Send a prompt to a live connection. The reply streams over the WebSocket.
     /// Returns whether the server already had this message (the same
     /// `clientMessageId` accepted before, so it was not sent again); an older

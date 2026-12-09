@@ -2242,6 +2242,58 @@ one. Nothing changed on the codeg side: each server is asked with the same
   `search-all-servers-unreachable-light` in the `session-list-screenshots`
   artifact.
 
+### Faster sends, refreshes and long replies
+
+What made the app feel slow on the phone itself, measured on 12-09.
+
+- **A socket kept for the next message.** `SessionDetailViewModel`
+  (`keepsSocketWarm`, on in the app): while a session's screen is open its
+  event socket stays attached between turns, as the idle watch Talk already
+  used (`wantsIdleWatch`). A send whose connection that socket is attached to
+  takes it over (`takeOverIdleSocket`): the prompt goes at once, with no
+  socket to open, no ready frame and no attach snapshot to wait for; the
+  socket's consumer feeds the send's turn from the next frame on
+  (`sendHandoff`, `consumeFrames` on the same iterator, since letting go of
+  an `AsyncStream` iterator ends the stream). Anything else (no socket, one
+  still attaching, a reconnect or a fresh snapshot under way) opens one as
+  before. Prompts keep their client message ids, the queue its order, and
+  the outbox and reconnect rules are unchanged.
+- **The agent ready before the send.** Opening a session with an agent
+  session and no live connection asks the server to open it in the
+  background (`acp_preconnect`, `CodegClient.preconnect`, once per opening;
+  a server without it answers 404, ignored). Focusing the message bar
+  (`composerFocused()`) connects the session, taking over that pre-open
+  through the server's dedup, and attaches the socket. One find-or-connect
+  runs at a time (`connectionResolve`): a send during it joins it.
+- **One load of the lists.** `Networking/ServerSnapshotLoader.swift`:
+  Activity's pulse and the Chats list load a server's five lists through one
+  loader, which joins a load on its way and hands every finished load to
+  both (the list no longer reads them itself on returning to it within 10 s).
+  The pulses restart only when the app comes back from the background, not
+  on the inactive moments of Control Center or the notification shade
+  (`RootView.isInFront`), and the pending list's socket no longer flips with
+  them.
+- **Skipping reloads that bring nothing.** `ServerChangeFeed`: every event
+  socket gets the server's app-wide events; while one has been open since
+  the last load and none of `conversation://changed`, `folder://changed`,
+  `conversation://attention`, `conversation://background`,
+  `folder-group://changed`, `conversations://bulk-changed` or `__resync__`
+  came, the 25 s pulse skips the reload, for up to 120 s (50 s while a
+  session runs).
+- **A server that doesn't answer.** A load that hears nothing for 3 s has the
+  server probed (`ServerReachability`); no answer marks it not reachable at
+  once (`serverUnreachable` on the pulse and the list): "Can’t reach Mac"
+  in place of the spinner, or a strip over the saved lists, with a Switch to
+  button for each other saved server that answers a health check
+  (`AppModel.reachableAlternatives`). Nothing switches by itself. All
+  Servers' pull to refresh waits for the selected server and up to 4 s for
+  the others (`otherServersRefreshCap`); each still updates when it answers.
+- **Long replies.** A live tool call's card is derived once per change of the
+  call (`LiveToolCall.revision`, `MessageRender.liveParts`), not on every
+  redraw of the transcript, which runs on every streamed token.
+- **Tests.** `WarmSocketSendTests`, `ServerSnapshotLoaderTests` (with
+  `ServerFallbackTests`) and `LiveTierCacheTests`.
+
 ### Selecting text (1.3.29)
 
 `Features/SessionDetail/Rendering/SelectText.swift` (the menu items, the

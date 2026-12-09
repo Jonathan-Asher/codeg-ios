@@ -623,6 +623,23 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Changed
 
+- The app feels faster. A message goes out at once: the session keeps its
+  connection to the server open while you read and write, so sending no
+  longer opens a new one and waits for it first, and the agent is started
+  on the server when you open a session and connected when you start
+  typing, instead of when you tap send (that took 2 to 5 s for an agent
+  that wasn't running). Coming back from Control Center or the notification
+  shade no longer reloads everything; only coming back from the background
+  does, and Activity and the Chats list share one load of the session list
+  instead of each reading it. While the server's live connection says
+  nothing changed, the full list isn't read again every 25 seconds. All
+  Servers' pull to refresh waits at most a few seconds for the other
+  servers (their rows update when they answer), and a server that doesn't
+  answer (a Mac asleep) says "Can't reach Mac" within seconds, with a
+  button to switch to a server that answers, instead of a long spinner; the
+  app never switches by itself. A long reply with many tool calls no longer
+  keeps the phone busy redrawing them on every word.
+
 - Activity keeps your place when older sessions load (1.3.30). With the
   newest at the bottom, tapping Earlier or Show more opens the older sessions
   above the ones you are reading, which stay exactly where they are; it no

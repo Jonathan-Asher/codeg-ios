@@ -653,8 +653,45 @@ final class SessionDetailViewModel {
     /// follows it to the end, and the run Pi usually starts when one ends
     /// (a notice wakes it) streams here as a turn of its own.
     private var wantsIdleWatch: Bool {
-        keepsStreamAttached || liveToolCards.hasActiveWork || (workWatchUntil.map { $0 > Date() } ?? false)
+        keepsStreamAttached || holdsWarmSocket || liveToolCards.hasActiveWork
+            || (workWatchUntil.map { $0 > Date() } ?? false)
     }
+
+    // MARK: - A socket kept ready for the next message
+
+    /// Keep the session's event socket attached while the screen is open,
+    /// between turns too (as the idle watch), so the next message goes out
+    /// over it at once instead of opening a socket, waiting for it to be
+    /// ready and for its attach to be confirmed first; open the agent ahead
+    /// of the first message (`acp_preconnect`) when the session opens; and
+    /// connect it when the message bar gets focus (``composerFocused()``).
+    /// On in the app; the unit tests that look at it turn it on.
+    @ObservationIgnored var keepsSocketWarm = false
+    /// The open screen keeps its socket (``keepsSocketWarm``).
+    private var holdsWarmSocket: Bool {
+        keepsSocketWarm && conversationID != nil && !isSuspended && historyUnavailable == nil
+    }
+    /// The idle socket's attach was confirmed (its snapshot came), so a send
+    /// can take it over.
+    @ObservationIgnored private var idleWatchAttached = false
+    /// The connection the idle socket is attached to.
+    @ObservationIgnored private var idleWatchConnection: String?
+    /// A send took over the idle socket of this stream generation: its
+    /// consumer feeds the send's turn from the next frame on.
+    @ObservationIgnored private var sendHandoff: (generation: Int, live: LiveTurn)?
+    /// The connection being found or connected, shared by a send and the
+    /// warm-up on focus, so the two never connect twice.
+    @ObservationIgnored private var connectionResolve: Task<String, Error>?
+    @ObservationIgnored private var connectionResolveID: UUID?
+    /// `acp_preconnect` was asked since the screen opened (or came back).
+    @ObservationIgnored private var preconnectAsked = false
+    /// The warm-up started by the message bar's focus.
+    @ObservationIgnored private var warmUpTask: Task<Void, Never>?
+    /// Sends that went out over the socket kept from before (tests).
+    @ObservationIgnored private(set) var warmSocketSends = 0
+    /// A socket is attached to the session's connection and confirmed, ready
+    /// to carry the next message (tests).
+    var socketReadyForSend: Bool { isIdleWatching && idleWatchAttached && !watchSnapshotRequested }
     /// How long the idle socket stays after the last Pi run or job ended, in
     /// seconds.
     @ObservationIgnored var workWatchGrace: TimeInterval = 20
@@ -794,6 +831,7 @@ final class SessionDetailViewModel {
         self.init(client: client, mode: .existing(conversationID: conversationID),
                   transcriptCache: transcriptCache, readingPositions: readingPositions,
                   reachability: ServerReachability.shared(for: client))
+        keepsSocketWarm = true
     }
 
     /// An existing conversation whose event sockets come from `makeEventStream`
@@ -805,13 +843,15 @@ final class SessionDetailViewModel {
                      readingPositions: ReadingPositionStore? = nil,
                      connectivity: ConnectivityMonitor? = nil,
                      linkStatus: LinkStatus? = nil,
-                     reachability: ServerReachability? = nil) {
+                     reachability: ServerReachability? = nil,
+                     keepsSocketWarm: Bool = false) {
         self.init(client: client, mode: .existing(conversationID: conversationID),
                   makeEventStream: makeEventStream, transcriptCache: transcriptCache,
                   readingPositions: readingPositions, connectivity: connectivity, linkStatus: linkStatus,
                   reachability: reachability)
         // Tests keep no option lists on disk unless they bring a store.
         draftCatalog = nil
+        self.keepsSocketWarm = keepsSocketWarm
     }
 
     /// A brand-new task: `load()` immediately fires the first prompt composed
@@ -824,6 +864,7 @@ final class SessionDetailViewModel {
         self.init(client: client, mode: .new(request), transcriptCache: transcriptCache,
                   reachability: ServerReachability.shared(for: client))
         self.draftCatalog = draftCatalog
+        keepsSocketWarm = true
         seedDraftLists()
     }
 
@@ -1037,6 +1078,9 @@ final class SessionDetailViewModel {
             // Nothing runs in a session whose history is gone.
             guard historyUnavailable == nil else { return }
             await reattachIfLive(serverSaysLive: serverSaysLive)
+            // No live connection: have the server open the agent while the
+            // reader reads, so the first message doesn't wait for it.
+            preconnectIfUseful()
         } catch {
             // A refresh failing leaves the existing transcript on screen
             // (better than replacing a working view with an error for a
@@ -1262,6 +1306,8 @@ final class SessionDetailViewModel {
         isSuspended = true
         // What it knows of the row's agent session is a kept copy now.
         sessionIDConfirmed = false
+        // Opened again, the agent is opened ahead again.
+        preconnectAsked = false
     }
 
     /// The session is on screen again after `suspend()`: reconnect a turn
@@ -1958,7 +2004,15 @@ final class SessionDetailViewModel {
     @discardableResult
     private func attachAndPrompt(conn: String, text: String, attachments sending: [Attachment],
                                  live: LiveTurn, clientMessageID: String, spoken: Bool = false) async throws -> Bool {
-        let attached = try await openStream(connectionID: conn, live: live)
+        // The socket kept attached since the last turn (or since the screen
+        // opened) carries this turn: the prompt goes at once, with no socket
+        // to open and no attach to wait for.
+        let attached: Bool
+        if takeOverIdleSocket(connectionID: conn, live: live) {
+            attached = true
+        } else {
+            attached = try await openStream(connectionID: conn, live: live)
+        }
         try Task.checkCancellation()
 
         isTurnActive = true
@@ -2067,6 +2121,29 @@ final class SessionDetailViewModel {
     private func resolveConnection() async throws -> String {
         try ensureHistoryAvailable()
         if let existing = connectionID { return existing }
+        // One find-or-connect at a time: a send joins the warm-up's (and the
+        // other way round), so the agent is never connected twice. It runs on
+        // when the caller gives up, and keeps the connection it gets.
+        if let running = connectionResolve { return try await running.valueUnlessCancelled() }
+        let id = UUID()
+        let resolve = Task { [weak self] () async throws -> String in
+            guard let self else { throw CancellationError() }
+            defer {
+                if self.connectionResolveID == id {
+                    self.connectionResolve = nil
+                    self.connectionResolveID = nil
+                }
+            }
+            let conn = try await self.findOrConnect()
+            if self.connectionID == nil, self.historyUnavailable == nil { self.connectionID = conn }
+            return conn
+        }
+        connectionResolve = resolve
+        connectionResolveID = id
+        return try await resolve.valueUnlessCancelled()
+    }
+
+    private func findOrConnect() async throws -> String {
         // The row's agent session as the server says it: what a live
         // connection is found by, and what a fresh one resumes.
         let sessionID = try await sessionIDForConnect()
@@ -2265,6 +2342,26 @@ final class SessionDetailViewModel {
 
     // MARK: - Stream lifecycle
 
+    /// Hand the idle socket to the send of `live`, when it is attached to
+    /// `conn`, its attach was confirmed and nothing else is under way on it
+    /// (no reconnect, no fresh snapshot asked for). Its consumer feeds `live`
+    /// from the next frame on (``sendHandoff``). Returns whether it did.
+    private func takeOverIdleSocket(connectionID conn: String, live: LiveTurn) -> Bool {
+        guard keepsSocketWarm, isIdleWatching, idleWatchAttached, !watchSnapshotRequested,
+              idleWatchConnection == conn, let current = stream, pendingReconnect == nil, reconnectTask == nil,
+              readyContinuation == nil else { return false }
+        idleWatchGeneration = nil
+        idleWatchAttached = false
+        idleWatchConnection = nil
+        sendHandoff = (streamGeneration, live)
+        streamReconnects = 0
+        streamLostBeforeTurn = false
+        // A turn streams: the socket is checked sooner when it goes quiet.
+        current.setStreaming(true)
+        warmSocketSends += 1
+        return true
+    }
+
     /// Resolved by the consumer loop the moment the socket reports `.ready`, so
     /// `openStream` can return only after the stream is attached. Single-shot.
     private var readyContinuation: CheckedContinuation<Void, Error>?
@@ -2343,13 +2440,41 @@ final class SessionDetailViewModel {
     /// consumer (its `generation` no longer current) ignores its terminal frames
     /// so it can't end a turn that a newer stream now owns.
     private func consume(stream: any SessionEventStream, connectionID conn: String, live: LiveTurn, generation: Int) async {
+        var frames = stream.frames.makeAsyncIterator()
+        await consumeFrames(&frames, first: nil, stream: stream, connectionID: conn, live: live,
+                            generation: generation)
+    }
+
+    /// ``consume(stream:connectionID:live:generation:)`` over an iterator
+    /// already in use: the idle socket's, when a send takes it over
+    /// (`first` is then the frame that arrived as it did). A stream has one
+    /// iterator for its whole life; letting go of one ends the stream.
+    private func consumeFrames(_ frames: inout AsyncStream<EventStream.Frame>.Iterator, first: EventStream.Frame?,
+                               stream: any SessionEventStream, connectionID conn: String, live: LiveTurn,
+                               generation: Int) async {
         // The turn this consumer feeds. A mid-turn reconnect REPLACES it with the
         // turn rebuilt from the fresh attach snapshot (see `.snapshot` below), so
         // every frame after that point lands on the turn the transcript is showing
         // rather than on an orphaned placeholder.
         var live = live
-        for await frame in stream.frames {
+        var held = first
+        while true {
+            let frame: EventStream.Frame
+            if let pending = held {
+                frame = pending
+                held = nil
+            } else if let next = await frames.next() {
+                frame = next
+            } else {
+                return
+            }
             if Task.isCancelled { return }
+            // A send took over this socket while it watched an idle
+            // connection: from here it feeds the send's turn.
+            if let handoff = sendHandoff, handoff.generation == generation {
+                sendHandoff = nil
+                live = handoff.live
+            }
             let isCurrent = generation == streamGeneration
             if isCurrent { noteFrame(frame, on: stream) }
             // The turn ended and Talk kept this socket as the idle watch.
@@ -2617,10 +2742,19 @@ final class SessionDetailViewModel {
     /// closes the stream (idle connection — leave it alone).
     private func consumeReattach(stream: any SessionEventStream, connectionID conn: String, generation: Int, serverSaysLive: Bool = false) async {
         var live: LiveTurn?
-        for await frame in stream.frames {
+        var frames = stream.frames.makeAsyncIterator()
+        while let frame = await frames.next() {
             if Task.isCancelled { return }
             // A send (or another reattach) superseded us — let go; the new stream owns the turn.
             guard generation == streamGeneration else { return }
+            // A send took over this idle socket: the rest of it, this frame
+            // first, is the send's stream.
+            if let handoff = sendHandoff, handoff.generation == generation {
+                sendHandoff = nil
+                await consumeFrames(&frames, first: frame, stream: stream, connectionID: conn, live: handoff.live,
+                                    generation: generation)
+                return
+            }
             noteFrame(frame, on: stream)
             // Idle, and Talk keeps the socket as the idle watch.
             if idleWatchGeneration == generation {
@@ -2678,7 +2812,7 @@ final class SessionDetailViewModel {
                     // or job is still going): this socket goes on as the idle
                     // watch (see `idleWatch`).
                     noteLastStop(from: snap)
-                    enterIdleWatch(generation: generation, stream: stream)
+                    enterIdleWatch(generation: generation, stream: stream, connectionID: conn)
                     if serverSaysLive { Task { [weak self] in await self?.reconcileAfterMissedLive() } }
                 } else {
                     // Idle connection: nothing in flight. Release it.
@@ -4315,8 +4449,12 @@ final class SessionDetailViewModel {
     private var isIdleWatching: Bool { stream != nil && idleWatchGeneration == streamGeneration }
 
     /// Make the socket of `generation` the idle watch.
-    private func enterIdleWatch(generation: Int, stream: any SessionEventStream) {
+    private func enterIdleWatch(generation: Int, stream: any SessionEventStream, connectionID conn: String?) {
         idleWatchGeneration = generation
+        // Entered from a socket whose attach was confirmed: a turn's, or a
+        // reattach's that found the connection idle.
+        idleWatchAttached = true
+        idleWatchConnection = conn
         watchSnapshotRequested = false
         idleWatchDrops = 0
         // Nothing streams: the socket is checked at the idle pace.
@@ -4327,9 +4465,9 @@ final class SessionDetailViewModel {
     /// one and the socket is healthy (not waiting to reconnect). Returns
     /// whether it was kept.
     private func keepAsIdleWatch() -> Bool {
-        guard wantsIdleWatch, let current = stream, connectionID != nil, pendingReconnect == nil,
+        guard wantsIdleWatch, let current = stream, let conn = connectionID, pendingReconnect == nil,
               reconnectTask == nil, readyContinuation == nil else { return false }
-        enterIdleWatch(generation: streamGeneration, stream: current)
+        enterIdleWatch(generation: streamGeneration, stream: current, connectionID: conn)
         return true
     }
 
@@ -4348,6 +4486,8 @@ final class SessionDetailViewModel {
             reattachDrops = 0
             idleWatchDrops = 0
             watchSnapshotRequested = false
+            idleWatchAttached = true
+            idleWatchConnection = conn
             applyLiveSignals(from: snap)
             guard let rebuilt = buildLiveTurn(from: snap) else {
                 noteLastStop(from: snap)
@@ -4478,8 +4618,10 @@ final class SessionDetailViewModel {
         let newStream = makeEventStream()
         stream = newStream
         // Watching from the first frame: `.ready` attaches, and the snapshot
-        // adopts a turn already running.
+        // adopts a turn already running (or confirms the attach).
         idleWatchGeneration = generation
+        idleWatchAttached = false
+        idleWatchConnection = conn
         newStream.start()
         consumerTask = Task { [weak self] in
             await self?.consumeReattach(stream: newStream, connectionID: conn, generation: generation)
@@ -4509,6 +4651,44 @@ final class SessionDetailViewModel {
         // pull down for a reader scrolled up.
         requestScrollToBottom()
         signalTalkLiveText(rebuilt)
+    }
+
+    // MARK: - Ready before the message is sent
+
+    /// Have the server open the agent ahead of the first message
+    /// (`acp_preconnect`): it starts in the background, parked, and the
+    /// connect that follows takes it over instead of starting the agent then
+    /// (measured cold: Claude 1.8 s, Codex 2.8 s, Pi 5.3 s). Once per opening
+    /// of the screen, for a session with an agent session to resume and no
+    /// live connection known. Nothing to wait for: a server that can't
+    /// (busy, older, turned off) only leaves the first message as it was.
+    private func preconnectIfUseful() {
+        guard keepsSocketWarm, !preconnectAsked, !isSuspended, historyUnavailable == nil, connectionID == nil,
+              let summary, let sessionID = summary.externalId, !sessionID.isEmpty else { return }
+        preconnectAsked = true
+        let client = self.client
+        let agent = summary.agentType
+        let dir = workingDir
+        Task { _ = try? await client.preconnect(agentType: agent, workingDir: dir, sessionId: sessionID) }
+    }
+
+    /// The message bar got focus: connect the session (taking over what
+    /// ``preconnectIfUseful()`` opened) and attach its socket while the
+    /// message is written, so sending it is one request. A send that starts
+    /// meanwhile joins this connect rather than making its own.
+    func composerFocused() {
+        guard keepsSocketWarm, case .existing = mode, phase == .loaded, !isSuspended, historyUnavailable == nil,
+              !isInFlight, sendsInProgress == 0, warmUpTask == nil, summary?.externalId != nil else { return }
+        if connectionID != nil {
+            if stream == nil { scheduleIdleWatch(after: .zero) }
+            return
+        }
+        warmUpTask = Task { [weak self] in
+            guard let self else { return }
+            defer { self.warmUpTask = nil }
+            guard (try? await self.resolveConnection()) != nil, !Task.isCancelled else { return }
+            if self.stream == nil { self.scheduleIdleWatch(after: .zero) }
+        }
     }
 
     // MARK: - Cancel
@@ -4549,6 +4729,9 @@ final class SessionDetailViewModel {
         // frame is ignored (it must not end a turn we are deliberately closing).
         streamGeneration &+= 1
         idleWatchGeneration = nil
+        idleWatchAttached = false
+        idleWatchConnection = nil
+        sendHandoff = nil
         watchSnapshotRequested = false
         resumeReady(throwing: CancellationError())
         // Drop any pending silent reconnect — a deliberate close ends recovery.
@@ -4586,6 +4769,8 @@ final class SessionDetailViewModel {
         presenceReporter.stop()
         reattachRetryTask?.cancel()
         reattachRetryTask = nil
+        warmUpTask?.cancel()
+        warmUpTask = nil
         sendTask?.cancel()
         sendTask = nil
         consumerTask?.cancel()

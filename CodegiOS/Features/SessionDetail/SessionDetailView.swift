@@ -751,7 +751,11 @@ struct SessionDetailView: View {
                 insertModel: model.insertModel,
                 dictationContext: DictationContext(folder: model.folder?.name, session: model.summary?.title),
                 dictationRefiner: client,
-                onFocusChange: { composeFocused = $0 },
+                onFocusChange: { focused in
+                    composeFocused = focused
+                    // About to write: get the agent and its socket ready.
+                    if focused { model.composerFocused() }
+                },
                 talkConversationID: model.conversationID
             )
         }
