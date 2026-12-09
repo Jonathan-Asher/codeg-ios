@@ -258,27 +258,49 @@ enum MessageRender {
             case .thinking(let run):
                 parts.append(.liveReasoning(run, streaming: isStreaming))
             case .tool(let call):
-                let state: ToolCallState = call.isFinished ? (call.isError ? .error : .done) : .running
-                // Same marker treatment as the persisted path: codex emits the
-                // `Context compacting` → `Context compacted` pair on one id (Pi
-                // its `in_progress` → `completed` card), so the divider flips
-                // from running to settled in place.
-                if let mark = markPart(id: call.id, meta: call.meta, running: state == .running) {
-                    parts.append(mark)
-                    continue
-                }
-                var vm = ToolCallVM(
-                    id: call.id, rawName: call.title, kind: call.kind, state: state,
-                    input: call.rawInput, output: call.rawOutput, content: call.content, isError: call.isError,
-                    meta: call.meta)
-                vm.inRunningTurn = turnRunning
-                parts.append(.tool(vm))
-                // Same as the persisted path, so a reply shows its images while
-                // it streams and after a reattach rebuilt it from a snapshot.
-                for image in call.images { parts.append(.image(image, caption: nil)) }
+                parts.append(contentsOf: liveParts(of: call, turnRunning: turnRunning))
             }
         }
         return group(parts)
+    }
+
+    /// How many times a live tool call's parts were derived (tests).
+    static var liveToolDerivations = 0
+
+    /// One live tool call's parts: its card (or the divider a marker call
+    /// stands for) and the pictures it returned. Kept on the call until it
+    /// changes (``LiveToolCall/revision``) or its turn stops running, so a
+    /// transcript redrawn on every streamed token derives each card once per
+    /// change of that card, not once per token.
+    static func liveParts(of call: LiveToolCall, turnRunning: Bool) -> [RenderPart] {
+        // Read through observation, so a change to the call redraws the
+        // transcript that read it.
+        let revision = call.revision
+        if let kept = call.derivedParts, kept.revision == revision, kept.turnRunning == turnRunning {
+            return kept.parts
+        }
+        liveToolDerivations &+= 1
+        var parts: [RenderPart] = []
+        let state: ToolCallState = call.isFinished ? (call.isError ? .error : .done) : .running
+        // Same marker treatment as the persisted path: codex emits the
+        // `Context compacting` → `Context compacted` pair on one id (Pi
+        // its `in_progress` → `completed` card), so the divider flips
+        // from running to settled in place.
+        if let mark = markPart(id: call.id, meta: call.meta, running: state == .running) {
+            parts.append(mark)
+        } else {
+            var vm = ToolCallVM(
+                id: call.id, rawName: call.title, kind: call.kind, state: state,
+                input: call.rawInput, output: call.rawOutput, content: call.content, isError: call.isError,
+                meta: call.meta)
+            vm.inRunningTurn = turnRunning
+            parts.append(.tool(vm))
+            // Same as the persisted path, so a reply shows its images while
+            // it streams and after a reattach rebuilt it from a snapshot.
+            for image in call.images { parts.append(.image(image, caption: nil)) }
+        }
+        call.derivedParts = (revision, turnRunning, parts)
+        return parts
     }
 
     /// The full grouping pipeline (mirroring the web): first collapse generic tool

@@ -8,24 +8,33 @@ import Observation
 @Observable
 final class LiveToolCall: Identifiable {
     nonisolated let id: String
-    var title: String
-    var kind: String
-    var status: String
+    var title: String { didSet { revision &+= 1 } }
+    var kind: String { didSet { revision &+= 1 } }
+    var status: String { didSet { revision &+= 1 } }
     /// Echoed argument JSON (preview), shown under the tool name.
-    var rawInput: String?
+    var rawInput: String? { didSet { revision &+= 1 } }
     /// Accumulated output text. `tool_call_update` with `append:true` appends,
     /// otherwise the value replaces.
-    var rawOutput: String
+    var rawOutput: String { didSet { revision &+= 1 } }
     /// ACP "rendered content" — for an edit this is the unified diff. Kept so the
     /// card can render a red/green diff live (previously this field was dropped).
-    var content: String?
+    var content: String? { didSet { revision &+= 1 } }
     /// ACP `meta` — for `delegate_to_agent` carries `codeg.delegation`, whose
     /// terminal status the delegate card prefers over the running ack. Patched in
     /// place when a `tool_call_update` carries a newer meta.
-    var meta: AnyJSON?
+    var meta: AnyJSON? { didSet { revision &+= 1 } }
     /// Pictures the tool returned (a Read of a PNG, a screenshot). Replaced by
     /// an update that carries images, kept by one that carries none.
-    var images: [ImageData]
+    var images: [ImageData] { didSet { revision &+= 1 } }
+    /// Bumped by every change to the call. The transcript reads it to know
+    /// whether what it derived from the call (``derivedParts``) still holds:
+    /// the transcript's body runs on every streamed token, and deriving a
+    /// call's card (parsing its input, diffing an edit) on each of those was
+    /// most of the time a long streaming turn spent on the main thread.
+    private(set) var revision = 0
+    /// What ``MessageRender/liveParts(of:turnRunning:)`` derived from this
+    /// call, at which ``revision`` and whether the turn was running.
+    @ObservationIgnored var derivedParts: (revision: Int, turnRunning: Bool, parts: [RenderPart])?
 
     init(id: String, title: String, kind: String, status: String, rawInput: String?, rawOutput: String,
          content: String? = nil, meta: AnyJSON? = nil, images: [ImageData] = []) {
