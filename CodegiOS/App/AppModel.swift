@@ -136,13 +136,13 @@ final class AppModel {
     }
 
     /// Returns once `task` ends or `limit` has passed, whichever is first;
-    /// the task goes on either way.
+    /// the task goes on either way. (Not a task group: a group waits for all
+    /// of its children, and waiting for a task's value can't be cancelled.)
     static func wait(for task: Task<Void, Never>, upTo limit: Duration) async {
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await task.value }
-            group.addTask { try? await Task.sleep(for: limit) }
-            _ = await group.next()
-            group.cancelAll()
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let once = ResumeOnce(continuation)
+            Task { await task.value; once.resume() }
+            Task { try? await Task.sleep(for: limit); once.resume() }
         }
     }
 
@@ -696,5 +696,23 @@ final class AppModel {
     func selectedServerEndpointChanged() {
         resetServerScopedState()
         pruneTranscriptCache()
+    }
+}
+
+/// Resumes a continuation once, whichever of its callers comes first.
+private final class ResumeOnce: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Never>?
+
+    init(_ continuation: CheckedContinuation<Void, Never>) {
+        self.continuation = continuation
+    }
+
+    func resume() {
+        let waiting = lock.withLock { () -> CheckedContinuation<Void, Never>? in
+            defer { continuation = nil }
+            return continuation
+        }
+        waiting?.resume()
     }
 }
