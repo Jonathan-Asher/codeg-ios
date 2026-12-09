@@ -28,6 +28,8 @@ struct ActivityView: View {
     /// All Servers is chosen: every server's sessions in one feed. Nil: the
     /// selected server's (`activity`).
     var allServers: AllServersSource? = nil
+    /// Other servers to switch to when the selected one doesn't answer.
+    var fallback: ServerFallback? = nil
     let onOpen: (Int) -> Void
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -70,6 +72,11 @@ struct ActivityView: View {
                     actionTitle: manageTitle,
                     action: switcher?.onManage
                 )
+            } else if activity.serverUnreachable, !activity.hasLoaded, let fallback {
+                ServerUnreachableView(fallback: fallback,
+                                      retry: activity.isRefreshing ? nil : {
+                                          Task { await activity.refresh(client: client) }
+                                      })
             } else if !activity.hasLoaded, activity.isRefreshing {
                 LoadingView(label: "Checking activity…")
             } else if let error = activity.error, !activity.hasLoaded {

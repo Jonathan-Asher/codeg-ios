@@ -22,6 +22,13 @@ struct RootView: View {
     @Namespace private var chatsCardNamespace
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.scenePhase) private var scenePhase
+    /// A session screen is shown, as the pending list's socket goes by. Not
+    /// changed while the app is inactive (Control Center, the notification
+    /// shade over it), when the screen says it isn't looked at for a moment:
+    /// that flip restarted the pending list's load and socket twice.
+    @State private var sessionOnScreen = false
+    /// The app went to the background since it was last active.
+    @State private var wasInBackground = false
 
     /// `model` is injected by tests; the app makes its own.
     init(model: AppModel? = nil) {
@@ -90,14 +97,14 @@ struct RootView: View {
         // and the bottom running bar. Restarts when the scene activates or the
         // server identity/endpoint changes; pauses in the background.
         .task(id: activityPulseID) {
-            guard scenePhase == .active else { return }
+            guard isInFront else { return }
             await model.activity.autoRefresh(client: model.selectedClient())
         }
         // Activity's All Servers: a pulse for each other server, at the same
         // cadence, only while it is chosen and the app is in front. The
         // selected server's stays the one above.
         .task(id: allServersPulseID) {
-            guard scenePhase == .active, model.activityShowsAllServers else { return }
+            guard isInFront, model.activityShowsAllServers else { return }
             await model.allServers.run(others: model.otherServerClients())
         }
         // What waits on the user ("Waiting for you" and the icon badge):
@@ -105,9 +112,12 @@ struct RootView: View {
         // keeps event sockets of its own, which hand the events over;
         // otherwise the store keeps one.
         .task(id: pendingTaskID) {
-            guard scenePhase == .active else { return }
+            guard isInFront else { return }
             await model.pending.run(client: model.selectedClient(), serverProfileID: model.selectedServerID,
-                                    ownSocket: PresenceTracker.shared.visible == nil)
+                                    ownSocket: !sessionOnScreen)
+        }
+        .onChange(of: PresenceTracker.shared.visible == nil, initial: true) { _, none in
+            if scenePhase != .inactive { sessionOnScreen = !none }
         }
         // Which fork endpoints the server has, and whether it moves sessions,
         // checked once per server, so a fork the server can't take is greyed
@@ -115,7 +125,7 @@ struct RootView: View {
         // Also who the server is (for `codeg://` links naming it) and whether
         // it sends history pictures as previews.
         .task(id: "\(activityPulseID)|fork") {
-            guard scenePhase == .active, let client = model.selectedClient() else { return }
+            guard isInFront, let client = model.selectedClient() else { return }
             await model.actions.probeServerCapabilities(client: client)
             await model.learnSelectedServerIdentity()
         }
@@ -146,7 +156,11 @@ struct RootView: View {
         .onChange(of: PushRouter.shared.pending) { _, _ in openPendingPush() }
         // Notice a permission change made in iOS Settings while away.
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
+            if phase == .background { wasInBackground = true }
+            // Back from the background, not from Control Center or the
+            // notification shade (which only make the app inactive).
+            if phase == .active, wasInBackground {
+                wasInBackground = false
                 PushRegistration.shared.refreshOnForeground()
                 // Put the badge right: a push may have left another count.
                 let selected = model.selectedServerID
@@ -156,11 +170,16 @@ struct RootView: View {
         // Down time only counts toward "Offline" while the app is in front.
         // Coming to the front (launch too) sends the Talk reports a Talk's end
         // kept: it ended offline, or iOS suspended the app before they went.
-        .onChange(of: scenePhase, initial: true) { _, phase in
+        .onChange(of: scenePhase, initial: true) { old, phase in
             LinkStatus.shared.setVisible(phase == .active)
             if phase == .active {
+                sessionOnScreen = PresenceTracker.shared.visible != nil
                 TalkReportStore.sendAllKeptSoon()
-                // A server that didn't answer before is asked again now.
+            }
+            // Back from the background (launch too): a server that didn't
+            // answer before is asked again now. Not after Control Center or
+            // the notification shade, which only make the app inactive.
+            if phase != .background, old == .background || old == phase {
                 ServerReachability.appBecameActive()
             }
         }
@@ -176,14 +195,31 @@ struct RootView: View {
     /// Identity for the pending list's `.task`: the activity pulse's, and
     /// whether a session is on screen (whose sockets then carry the events).
     private var pendingTaskID: String {
-        "\(activityPulseID)|pending|\(PresenceTracker.shared.visible == nil)"
+        "\(activityPulseID)|pending|\(!sessionOnScreen)"
     }
+
+    /// The other servers to offer when the selected one doesn't answer.
+    private var serverFallback: ServerFallback? {
+        guard let server = model.selectedServer else { return nil }
+        return ServerFallback(serverName: server.name, alternatives: model.reachableAlternatives,
+                              switchTo: { model.selectedServerID = $0 })
+    }
+
+    /// The app is in front: active, or only inactive for a moment (Control
+    /// Center, the notification shade, a system alert). The pulses keep
+    /// going through such a moment and start over only when the app comes
+    /// back from the background, where they stop.
+    private var isInFront: Bool { scenePhase != .background }
+
+    /// What the pulses' `.task` identities take from the scene: in front or
+    /// in the background, never the inactive moments in between.
+    private var frontPhase: String { isInFront ? "front" : "background" }
 
     /// Identity for the All Servers pulses' `.task`: the scene, the choice,
     /// every other server's identity and endpoint, and any edit to the saved
     /// servers or their tokens.
     private var allServersPulseID: String {
-        let phase = String(describing: scenePhase)
+        let phase = frontPhase
         guard model.activityShowsAllServers else { return "\(phase)|one" }
         let others = model.serverStore.servers.filter { $0.id != model.selectedServerID }
             .map { "\($0.id.uuidString)@\($0.urlString)" }
@@ -195,7 +231,7 @@ struct RootView: View {
     private var activityPulseID: String {
         let server = model.selectedServerID?.uuidString ?? "none"
         let endpoint = model.selectedServer?.urlString ?? ""
-        return "\(String(describing: scenePhase))|\(server)|\(endpoint)"
+        return "\(frontPhase)|\(server)|\(endpoint)"
     }
 
     // MARK: - Compact width: bottom tab shell
@@ -306,7 +342,8 @@ struct RootView: View {
                     ),
                     markedConversationID: model.markedConversationID,
                     pending: model.pending,
-                    onOpenPending: { model.openPending($0) }
+                    onOpenPending: { model.openPending($0) },
+                    fallback: serverFallback
                 )
                 .id(server.id)
             } else if model.selectedServer != nil {
@@ -361,6 +398,7 @@ struct RootView: View {
                 onAwayFromNewest: { model.activityFeedAwayFromNewest = $0 },
                 switcher: activitySwitcher(client: client),
                 allServers: allServersSource,
+                fallback: serverFallback,
                 onOpen: { model.open(.conversation($0)) }
             )
             .navigationDestination(for: Route.self) { route in
@@ -452,7 +490,8 @@ struct RootView: View {
                     cardNamespace: chatsCardNamespace,
                     onNewSession: { model.open(.newSession(NewSessionRequest())) },
                     pending: model.pending,
-                    onOpenPending: { model.openPending($0) }
+                    onOpenPending: { model.openPending($0) },
+                    fallback: serverFallback
                 )
                 .id(server.id)
             } else {
@@ -477,6 +516,7 @@ struct RootView: View {
                 markedConversationID: model.markedConversationID,
                 switcher: activitySwitcher(client: client),
                 allServers: allServersSource,
+                fallback: serverFallback,
                 onOpen: { model.open(.conversation($0)) }
             )
         case nil:

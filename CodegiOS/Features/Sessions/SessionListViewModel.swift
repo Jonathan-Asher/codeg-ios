@@ -53,6 +53,21 @@ final class SessionListViewModel {
     /// rows. The first miss is hidden; the second surfaces it.
     private static let failuresBeforeAlerting = 2
 
+    /// The server didn't answer: a load heard nothing and a probe got no
+    /// answer (``ServerSnapshotLoader``). Cleared by the next load that
+    /// brings the lists.
+    private(set) var serverUnreachable = false
+
+    /// Loads the lists, shared with the Activity pulse: a load either of
+    /// them started is joined, and one the pulse made is shown here too, so
+    /// the list doesn't read them again itself.
+    @ObservationIgnored var loader: ServerSnapshotLoader = .shared
+    @ObservationIgnored private var loaderObservation: SnapshotObservation?
+    @ObservationIgnored private var observedEndpoint: String?
+    /// A list shown again (back from a session, a tab switch) takes a load
+    /// that finished this recently instead of reading anew.
+    static let reuseWindow: TimeInterval = 10
+
     init(client: CodegClient) {
         self.client = client
     }
@@ -249,7 +264,7 @@ final class SessionListViewModel {
         let endpointChanged = endpoint != loadedEndpoint
         self.client = client
         loadedEndpoint = endpoint
-        await fetch(isInitial: true, force: endpointChanged)
+        await fetch(isInitial: true, force: endpointChanged, reuse: !endpointChanged)
     }
 
     /// Pull-to-refresh / toolbar refresh. Keeps the current list on screen
@@ -263,7 +278,9 @@ final class SessionListViewModel {
     /// - Parameter force: when `true` (client/endpoint changed) the current
     ///   list/folders are cleared so the full-screen loader shows for the new
     ///   endpoint rather than briefly serving the previous server's rows.
-    private func fetch(isInitial: Bool, force: Bool = false) async {
+    ///   `reuse`: a load of the lists that finished a moment ago
+    ///   (``reuseWindow``) is taken as it is.
+    private func fetch(isInitial: Bool, force: Bool = false, reuse: Bool = false) async {
         fetchGeneration += 1
         let token = fetchGeneration
         if force {
@@ -276,7 +293,9 @@ final class SessionListViewModel {
             conversations = []
             savedCopyDate = nil
             lastLoadedAt = nil
+            serverUnreachable = false
         }
+        observeLoads()
         if !hasLoaded {
             await showSavedLists(token: token)
             guard token == fetchGeneration else { return }
@@ -299,9 +318,9 @@ final class SessionListViewModel {
             }
         }
 
-        // Two independent reads, each with its own retry; one failing no longer
-        // fails the whole refresh.
-        let result = await client.loadServerSnapshot()
+        // Independent reads, each with its own retry; one failing no longer
+        // fails the whole refresh. Shared with the Activity pulse.
+        let result = await loader.load(client: client, maxAge: reuse ? Self.reuseWindow : 0)
 
         // A newer fetch superseded this one, or the view went away — discard.
         guard token == fetchGeneration else { return }
@@ -309,21 +328,14 @@ final class SessionListViewModel {
 
         // Partial success degrades gracefully: apply whichever endpoint returned,
         // and keep the prior value for one that failed.
-        if let loaded = result.folders { folders = loaded }
-        if let loaded = result.openFolders { openFolders = loaded; openFoldersLoaded = true }
-        if let loaded = result.conversations { conversations = loaded }
-        if let loaded = result.groups { groups = loaded }
-        AttentionStore.shared.update(result.attention)
+        adoptLists(result)
 
         if result.anySucceeded {
-            hasLoaded = true
-            consecutiveFailures = 0
-            error = nil
-            savedCopyDate = nil
-            lastLoadedAt = Date()
+            markLoaded()
             linkStatus?.pulseSucceeded()
             if result.conversations != nil { saveLists(attention: result.attention) }
         } else {
+            serverUnreachable = result.unreachable
             // Both endpoints failed after retries. Debounce the banner: keep the
             // stale rows visible on the first miss and surface it only once the
             // outage persists — unless nothing has loaded yet (initial load), where
@@ -335,6 +347,50 @@ final class SessionListViewModel {
             if !hasLoaded || (consecutiveFailures >= Self.failuresBeforeAlerting && !capsuleSaysIt) {
                 error = result.message
             }
+        }
+    }
+
+    /// The lists a load brought; a list it couldn't read keeps what was shown.
+    private func adoptLists(_ result: ServerSnapshotLoad) {
+        if let loaded = result.folders { folders = loaded }
+        if let loaded = result.openFolders { openFolders = loaded; openFoldersLoaded = true }
+        if let loaded = result.conversations { conversations = loaded }
+        if let loaded = result.groups { groups = loaded }
+        AttentionStore.shared.update(result.attention)
+    }
+
+    /// A load brought the lists: whatever failed before is over.
+    private func markLoaded() {
+        hasLoaded = true
+        consecutiveFailures = 0
+        error = nil
+        savedCopyDate = nil
+        lastLoadedAt = Date()
+        serverUnreachable = false
+    }
+
+    /// Follow the loads of this server's lists the list didn't start (the
+    /// Activity pulse's), and the loader's word that the server isn't
+    /// answering.
+    private func observeLoads() {
+        let endpoint = ServerSnapshotLoader.key(for: client)
+        guard endpoint != observedEndpoint else { return }
+        observedEndpoint = endpoint
+        loaderObservation = loader.observe(client) { [weak self] event in
+            self?.observed(event, endpoint: endpoint)
+        }
+    }
+
+    private func observed(_ event: ServerSnapshotLoader.Event, endpoint: String) {
+        guard endpoint == observedEndpoint else { return }
+        switch event {
+        case .loaded(let result):
+            // A load of the list's own applies itself when it returns.
+            guard !isBusy, result.anySucceeded, !result.cancelled else { return }
+            adoptLists(result)
+            markLoaded()
+        case .unanswered:
+            serverUnreachable = true
         }
     }
 

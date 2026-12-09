@@ -33,6 +33,8 @@ struct SessionListView: View {
     /// Opens a waiting item's session at its waiting card. Without it the row
     /// opens like any session row.
     var onOpenPending: ((PendingItem) -> Void)?
+    /// Other servers to switch to when this one doesn't answer.
+    var fallback: ServerFallback?
 
     /// Configuration for the leading server-switcher title menu.
     struct ServerSwitcher {
@@ -68,7 +70,8 @@ struct SessionListView: View {
         serverSwitcher: ServerSwitcher? = nil,
         markedConversationID: Int? = nil,
         pending: PendingItemsStore? = nil,
-        onOpenPending: ((PendingItem) -> Void)? = nil
+        onOpenPending: ((PendingItem) -> Void)? = nil,
+        fallback: ServerFallback? = nil
     ) {
         self.server = server
         self.client = client
@@ -82,6 +85,7 @@ struct SessionListView: View {
         self.markedConversationID = markedConversationID
         self.pending = pending
         self.onOpenPending = onOpenPending
+        self.fallback = fallback
     }
 
     /// The row drawn as the current one: the open session on iPad, the one
@@ -166,7 +170,12 @@ struct SessionListView: View {
 
     private var content: some View {
         Group {
-            if viewModel.isLoading, !viewModel.hasLoaded {
+            if viewModel.serverUnreachable, !viewModel.hasLoaded, let fallback {
+                // Said within seconds instead of a spinner that waits for the
+                // reads to give up, with a switch to a server that answers.
+                ServerUnreachableView(fallback: fallback,
+                                      retry: viewModel.isBusy ? nil : { Task { await viewModel.load() } })
+            } else if viewModel.isLoading, !viewModel.hasLoaded {
                 LoadingView(label: "Loading sessions…")
             } else if let error = viewModel.error, !viewModel.hasLoaded {
                 InlineErrorView(message: error) {
@@ -198,6 +207,12 @@ struct SessionListView: View {
                 if let date = viewModel.lastLoadedAt,
                    viewModel.savedCopyDate != nil || LinkStatus.shared.display == .offline {
                     LastUpdatedLine(date: date)
+                }
+                // The server doesn't answer: the saved copy stays, with a
+                // switch to a server that answers.
+                if viewModel.serverUnreachable, let fallback {
+                    ServerUnreachableBanner(fallback: fallback)
+                        .padding(.horizontal, Theme.Layout.screenHMargin)
                 }
                 // A failed refresh over a list that still has rows: surface the
                 // error inline above the cards rather than swallowing it.

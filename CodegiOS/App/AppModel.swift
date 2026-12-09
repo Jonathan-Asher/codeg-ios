@@ -118,13 +118,80 @@ final class AppModel {
         }
     }
 
-    /// All Servers' pull to refresh: every server at once.
+    /// How long All Servers' pull to refresh waits for the servers that
+    /// aren't selected. Each one goes on after that and its rows change when
+    /// it answers; a server that is asleep held the pull for about 30 s.
+    @ObservationIgnored var otherServersRefreshCap: Duration = .seconds(4)
+
+    /// All Servers' pull to refresh: every server at once. The pull waits
+    /// for the selected server, and for the others only up to
+    /// ``otherServersRefreshCap``.
     func refreshAllServersActivity() async {
         let client = selectedClient()
         let others = otherServerClients()
-        async let selected: Void = activity.refresh(client: client)
-        async let rest: Void = allServers.refresh(others: others)
-        _ = await (selected, rest)
+        let allServers = self.allServers
+        let rest = Task { await allServers.refresh(others: others) }
+        await activity.refresh(client: client)
+        await Self.wait(for: rest, upTo: otherServersRefreshCap)
+    }
+
+    /// Returns once `task` ends or `limit` has passed, whichever is first;
+    /// the task goes on either way.
+    static func wait(for task: Task<Void, Never>, upTo limit: Duration) async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await task.value }
+            group.addTask { try? await Task.sleep(for: limit) }
+            _ = await group.next()
+            group.cancelAll()
+        }
+    }
+
+    // MARK: - When the selected server doesn't answer
+
+    /// Saved servers besides the selected one that answered a health check
+    /// after the selected one didn't, in saved order: what the "Can't reach"
+    /// notice offers to switch to, one tap each. Nothing switches by itself.
+    private(set) var reachableAlternatives: [ServerProfile] = []
+    @ObservationIgnored private var alternativesTask: Task<Void, Never>?
+    /// Whether a server answers a health check now (a fake in tests).
+    @ObservationIgnored var serverAnswers: @Sendable (CodegClient) async -> Bool = AppModel.healthAnswers
+
+    /// The app's check: a health probe on a fresh connection, a few seconds
+    /// at most (``ServerReachability``). A client with its own session (the
+    /// unit tests' mock server) counts as answering.
+    nonisolated static let healthAnswers: @Sendable (CodegClient) async -> Bool = { client in
+        guard let reachability = ServerReachability.shared(for: client) else { return true }
+        guard let status = await reachability.probe() else { return false }
+        return (200..<300).contains(status)
+    }
+
+    /// The selected server didn't answer: look for the saved servers that do.
+    func findReachableAlternatives() {
+        guard alternativesTask == nil else { return }
+        let others = otherServerClients()
+        let selected = selectedServerID
+        guard !others.isEmpty else { return }
+        let answers = serverAnswers
+        alternativesTask = Task { [weak self] in
+            await withTaskGroup(of: (UUID, Bool).self) { group in
+                for other in others {
+                    group.addTask { (other.id, await answers(other.client)) }
+                }
+                for await (id, answered) in group where answered {
+                    guard let self, self.selectedServerID == selected else { continue }
+                    let found = Set(self.reachableAlternatives.map(\.id)).union([id])
+                    self.reachableAlternatives = self.serverStore.servers.filter { found.contains($0.id) }
+                }
+            }
+            self?.alternativesTask = nil
+        }
+    }
+
+    /// The selected server answers after all, or another one is selected.
+    private func forgetAlternatives() {
+        alternativesTask?.cancel()
+        alternativesTask = nil
+        if !reachableAlternatives.isEmpty { reachableAlternatives = [] }
     }
 
     /// A row of the All Servers feed. On a server that isn't selected, that
@@ -264,6 +331,9 @@ final class AppModel {
         activity.linkStatus = .shared
         sessionStore.summaryLookup = { id in activity.conversations.first { $0.id == id } }
         activity.onRefreshed = { [weak self] in self?.activityRefreshed() }
+        activity.onUnanswered = { [weak self] in self?.findReachableAlternatives() }
+        // The pulse skips a reload an open event socket says would bring nothing.
+        activity.changeFeed = transcriptCache == nil ? nil : .shared
         store.onChange = { [weak self] in
             self?.serversRevision &+= 1
             self?.pruneTranscriptCache()
@@ -594,6 +664,7 @@ final class AppModel {
 
     /// Activity refreshed: cache the sessions that just finished a turn.
     private func activityRefreshed() {
+        forgetAlternatives()
         guard let client = selectedClient() else { return }
         prefetcher.activityRefreshed(client: client,
                                      shown: activity.running + activity.recent,
@@ -605,6 +676,7 @@ final class AppModel {
     /// Conversation, folder, and route identities are all endpoint-local.
     /// Dropped when the selected server changes…
     private func resetServerScopedState() {
+        forgetAlternatives()
         selectedConversationID = nil
         lastOpenedConversationID = nil
         pendingNewSession = nil

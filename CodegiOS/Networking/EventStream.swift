@@ -362,6 +362,7 @@ final class EventStream: @unchecked Sendable {
         checkTimer = nil
         lock.unlock()
         guard !alreadyClosed else { return }
+        ServerChangeFeed.shared.socketGone(ObjectIdentifier(self), baseURL: baseURL)
         current?.cancel()
         continuation.finish()
     }
@@ -402,6 +403,7 @@ final class EventStream: @unchecked Sendable {
         checkTimer = nil
         lock.unlock()
         guard !already else { return }
+        ServerChangeFeed.shared.socketGone(ObjectIdentifier(self), baseURL: baseURL)
         continuation.yield(.closed(reason: reason))
         continuation.finish()
     }
@@ -504,10 +506,18 @@ final class EventStream: @unchecked Sendable {
 
     private func decode(_ data: Data) {
         let routed = Self.route(data)
-        if let global = routed.global, let handler = Self.globalEventHandler(for: global.channel) {
-            handler(baseURL, global.channel, global.payload)
+        if let global = routed.global {
+            // What the lists show may have changed (see ``ServerChangeFeed``).
+            ServerChangeFeed.shared.received(channel: global.channel, from: baseURL)
+            if let handler = Self.globalEventHandler(for: global.channel) {
+                handler(baseURL, global.channel, global.payload)
+            }
         }
-        for frame in routed.frames { continuation.yield(frame) }
+        for frame in routed.frames {
+            // From here the server's app-wide events reach this socket.
+            if case .ready = frame { ServerChangeFeed.shared.socketReady(ObjectIdentifier(self), baseURL: baseURL) }
+            continuation.yield(frame)
+        }
     }
 
     // MARK: - App-wide events
@@ -556,7 +566,11 @@ final class EventStream: @unchecked Sendable {
         if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             if let channel = obj["channel"] as? String {
                 if channel == "__ready__" { return ([.ready], nil) }
-                // Other legacy global events are ignored, but for the forwarded ones.
+                // Other legacy global events are ignored, but for the forwarded
+                // ones, and those that change the lists, whose payload isn't needed.
+                if !forwardedChannels.contains(channel), ServerChangeFeed.channels.contains(channel) {
+                    return ([], (channel, Data()))
+                }
                 guard forwardedChannels.contains(channel), let payload = obj["payload"],
                       let json = try? JSONSerialization.data(withJSONObject: payload, options: [.fragmentsAllowed])
                 else { return ([], nil) }

@@ -42,6 +42,11 @@ final class ActivityModel {
     /// Servers names the server from it.
     private(set) var failingSince: Date?
 
+    /// The server didn't answer: a load heard nothing and a probe got no
+    /// answer (``ServerSnapshotLoader``), seconds in rather than when the
+    /// reads give up. Cleared by the next load that brings the lists.
+    private(set) var serverUnreachable = false
+
     /// The pulse of the selected server feeds the app-wide attention store;
     /// another server's (All Servers) keeps its attention to itself, since
     /// conversation ids are only unique on one server.
@@ -111,6 +116,27 @@ final class ActivityModel {
     /// Called after each refresh that loaded the list (the transcript
     /// prefetcher looks for sessions that just finished a turn).
     @ObservationIgnored var onRefreshed: (@MainActor () -> Void)?
+    /// Called when the server is found not to answer (``serverUnreachable``).
+    @ObservationIgnored var onUnanswered: (@MainActor () -> Void)?
+
+    // MARK: - Loading, shared
+
+    /// Loads the lists, shared with the Chats list: a load either of them
+    /// started is joined, and one the other made is shown here too.
+    @ObservationIgnored var loader: ServerSnapshotLoader = .shared
+    @ObservationIgnored private var loaderObservation: SnapshotObservation?
+    /// What the event sockets say changed (``ServerChangeFeed``). Nil: the
+    /// pulse reloads every time, as before.
+    @ObservationIgnored var changeFeed: ServerChangeFeed?
+    /// When the last load of this pulse that brought the lists started, on
+    /// the change feed's clock.
+    @ObservationIgnored private var lastLoadStartedAt: TimeInterval?
+    /// Longest a quiet pulse goes without reloading the lists: while nothing
+    /// runs, and while something runs (its rows change without an event).
+    static let quietReloadAfter: TimeInterval = 120
+    static let quietReloadWhileRunningAfter: TimeInterval = 50
+    /// Pulse ticks that skipped the reload (tests).
+    @ObservationIgnored private(set) var skippedReloads = 0
 
     // MARK: - Offline
 
@@ -199,6 +225,9 @@ final class ActivityModel {
     /// still in flight against the old endpoint.
     func reset() {
         fetchGeneration += 1
+        loaderObservation = nil
+        lastLoadStartedAt = nil
+        serverUnreachable = false
         conversations = []
         folders = []
         openFolders = []
@@ -239,6 +268,7 @@ final class ActivityModel {
             reset()
             loadedEndpoint = endpoint
         }
+        observeLoads(of: client, endpoint: endpoint)
         fetchGeneration += 1
         let token = fetchGeneration
         if !hasLoaded {
@@ -255,7 +285,8 @@ final class ActivityModel {
         linkStatus?.pulseStarted()
         defer { if token == fetchGeneration { isRefreshing = false } }
 
-        let result = await client.loadServerSnapshot()
+        let startedAt = changeFeed?.now
+        let result = await loader.load(client: client)
         guard token == fetchGeneration, !result.cancelled else {
             linkStatus?.pulseEnded()
             return
@@ -263,25 +294,18 @@ final class ActivityModel {
 
         // Partial success: apply whichever endpoint returned, keep the prior value
         // for one that failed (orphaned rows fall into the "Other" safety net).
-        if let loaded = result.folders { folders = loaded }
-        if let loaded = result.openFolders { openFolders = loaded; openFoldersLoaded = true }
-        if let loaded = result.conversations { conversations = loaded }
-        if let loaded = result.groups { groups = loaded }
-        takeAttention(result.attention)
+        adoptLists(result)
 
         if result.anySucceeded {
-            hasLoaded = true
-            error = nil
-            lastRefreshed = Date()
-            savedCopyDate = nil
-            consecutiveFailures = 0
-            failingSince = nil
+            markLoaded()
             linkStatus?.pulseSucceeded()
             if result.conversations != nil {
+                lastLoadStartedAt = startedAt
                 saveLists(client: client, attention: result.attention)
                 onRefreshed?()
             }
         } else {
+            serverUnreachable = result.unreachable
             // Both failed after retries. Debounce so a lone blip in the periodic
             // pulse stays silent; surface it once it persists (or on first load,
             // where there's nothing on screen yet). A server that can't be
@@ -295,6 +319,74 @@ final class ActivityModel {
                 error = result.message
             }
         }
+    }
+
+    /// The lists a load brought; a list it couldn't read keeps what was shown.
+    private func adoptLists(_ result: ServerSnapshotLoad) {
+        if let loaded = result.folders { folders = loaded }
+        if let loaded = result.openFolders { openFolders = loaded; openFoldersLoaded = true }
+        if let loaded = result.conversations { conversations = loaded }
+        if let loaded = result.groups { groups = loaded }
+        takeAttention(result.attention)
+    }
+
+    /// A load brought the lists: whatever failed before is over.
+    private func markLoaded() {
+        hasLoaded = true
+        error = nil
+        lastRefreshed = Date()
+        savedCopyDate = nil
+        consecutiveFailures = 0
+        failingSince = nil
+        serverUnreachable = false
+    }
+
+    /// Follow the loads of this server's lists that this pulse didn't start
+    /// (the Chats list's), and the loader's word that the server isn't
+    /// answering.
+    private func observeLoads(of client: CodegClient, endpoint: String) {
+        guard loaderObservation == nil else { return }
+        let baseURL = client.baseURL
+        loaderObservation = loader.observe(client) { [weak self] event in
+            self?.observed(event, endpoint: endpoint, baseURL: baseURL)
+        }
+    }
+
+    private func observed(_ event: ServerSnapshotLoader.Event, endpoint: String, baseURL: URL) {
+        guard endpoint == loadedEndpoint else { return }
+        switch event {
+        case .loaded(let result):
+            // A load of this pulse's own applies itself when it returns.
+            guard !isRefreshing, result.anySucceeded, !result.cancelled else { return }
+            adoptLists(result)
+            markLoaded()
+            linkStatus?.pulseSucceeded()
+            if result.conversations != nil { onRefreshed?() }
+        case .unanswered:
+            serverUnreachable = true
+            if failingSince == nil { failingSince = Date() }
+            // Said now, not when the reads give up: the capsule over lists
+            // already shown, the error in place of the spinner otherwise.
+            linkStatus?.pulseFailed(unreachable: true)
+            if !hasLoaded {
+                error = ServerUnreachableError(serverName: ServerStore.savedName(for: baseURL)).errorDescription
+            }
+            onUnanswered?()
+        }
+    }
+
+    /// Whether the pulse's next reload can wait: an event socket to the
+    /// server has been open, without a break, since this pulse's last load
+    /// started and announced no change to the lists, and that load is
+    /// recent enough. While a session runs its rows change without an
+    /// event (its last activity), so the lists are reloaded more often then.
+    func reloadCanWait(client: CodegClient?, now: Date = Date()) -> Bool {
+        guard let client, let changeFeed, hasLoaded, error == nil, savedCopyDate == nil, !serverUnreachable,
+              let startedAt = lastLoadStartedAt, let loadedAt = lastRefreshed,
+              "\(client.baseURL.absoluteString)|\(client.token)" == loadedEndpoint,
+              changeFeed.quiet(since: startedAt, baseURL: client.baseURL) else { return false }
+        let limit = running.isEmpty ? Self.quietReloadAfter : Self.quietReloadWhileRunningAfter
+        return now.timeIntervalSince(loadedAt) < limit
     }
 
     /// Keep the attention snapshot a load brought (nil: the fetch failed,
@@ -393,8 +485,16 @@ final class ActivityModel {
     /// cancelled and restarted with the scene phase and server identity.
     /// Without a network it waits for one and refreshes the moment it is back.
     func autoRefresh(client: CodegClient?, interval: Duration = .seconds(25)) async {
+        var first = true
         while !Task.isCancelled {
-            await refresh(client: client)
+            // Nothing changed since the last load, as an open event socket
+            // tells: the lists (hundreds of rows) aren't read again for nothing.
+            if !first, reloadCanWait(client: client) {
+                skippedReloads += 1
+            } else {
+                await refresh(client: client)
+            }
+            first = false
             if let connectivity, !connectivity.isOnline {
                 await connectivity.waitUntilOnline()
                 continue
