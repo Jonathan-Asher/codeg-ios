@@ -59,7 +59,7 @@ final class ServerSnapshotLoader {
     /// The app's probe: the server's shared ``ServerReachability`` (one probe
     /// at a time per server). A client with its own session (the unit tests'
     /// mock server) always counts as answering.
-    static let reachabilityProbe: Probe = { client in
+    nonisolated static let reachabilityProbe: Probe = { client in
         guard let reachability = ServerReachability.shared(for: client) else { return true }
         return await reachability.probe() != nil
     }

@@ -71,9 +71,13 @@ final class WindowedTranscriptServer: @unchecked Sendable {
         write(added)
     }
 
+    /// Weakly: a request can reach the server after the test let this go
+    /// (an app of the last test, still loading as it goes), and answers "null".
     func install(on server: MockCodegServer, conversationID: Int = Fixtures.conversationID) {
-        server.on("get_folder_conversation") { [unowned self] call in .body(self.detail(call.body, id: conversationID)) }
-        server.on("get_folder_conversation_turns") { [unowned self] call in .body(self.page(call.body)) }
+        server.on("get_folder_conversation") { [weak self] call in
+            .body(self?.detail(call.body, id: conversationID) ?? "null")
+        }
+        server.on("get_folder_conversation_turns") { [weak self] call in .body(self?.page(call.body) ?? "null") }
     }
 
     // MARK: Responses
