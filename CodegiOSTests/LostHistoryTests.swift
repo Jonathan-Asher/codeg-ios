@@ -642,7 +642,8 @@ final class LostHistoryTests: XCTestCase {
         let ready = await eventually { model.savedCopyReady }
         XCTAssertTrue(ready)
         let text = try XCTUnwrap(model.newSessionFromSavedCopy()?.prefill?.text)
-        let preamble = SavedHistoryText.inlinePreamble(agentName: "Claude Code", title: "Higgsfield alternatives")
+        // The title the screen opened with: the verdict's read changes only the verdict.
+        let preamble = SavedHistoryText.inlinePreamble(agentName: "Claude Code", title: "PolylexAI - main")
         XCTAssertTrue(text.hasPrefix(preamble), text)
         XCTAssertTrue(text.contains("## User\n\nDo research on alternatives"), text)
         XCTAssertTrue(text.hasSuffix("\n\n---\n\nNow compare their prices"), text)
