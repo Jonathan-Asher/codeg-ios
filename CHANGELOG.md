@@ -12,7 +12,7 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Added
 
-- Search every server at once. With two or more codeg servers saved, the
+- Search every server at once (1.4.16, 2026-12-10). With two or more codeg servers saved, the
   Search tab looks for sessions and messages on all of them, and each
   result says which server it is on. Results are sorted by how recent or
   how good a match they are, not by server. A server that answers quickly
@@ -623,7 +623,7 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Changed
 
-- The app feels faster. A message goes out at once: the session keeps its
+- The app feels faster (1.4.16, 2026-12-10). A message goes out at once: the session keeps its
   connection to the server open while you read and write, so sending no
   longer opens a new one and waits for it first, and the agent is started
   on the server when you open a session and connected when you start

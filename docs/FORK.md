@@ -2171,7 +2171,7 @@ now also searches what the messages say, with the index codeg's desktop ⌘K
   older turn (one page), a hit asked for before the load, a turn that isn't
   there, a notification winning, and the row picked in a reply.
 
-### Search on every server
+### Search on every server (1.4.16)
 
 `Features/Search/ServerSearch.swift` (`SearchScope`, `SearchTarget`,
 `SearchTiming`, `SearchDeadline`, `ServerSearchPart`, `SearchResults`),
@@ -2242,7 +2242,7 @@ one. Nothing changed on the codeg side: each server is asked with the same
   `search-all-servers-unreachable-light` in the `session-list-screenshots`
   artifact.
 
-### Faster sends, refreshes and long replies
+### Faster sends, refreshes and long replies (1.4.16)
 
 What made the app feel slow on the phone itself, measured on 12-09.
 
