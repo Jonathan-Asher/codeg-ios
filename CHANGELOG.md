@@ -750,7 +750,7 @@ the text as the git tag message and the GitHub Release notes.
 ### Fixed
 
 - Start a new session from this no longer leaves out the saved text right
-  after a message is refused. When a message couldn't be sent because the
+  after a message is refused (1.4.16, 2026-12-10). When a message couldn't be sent because the
   agent no longer has the session's history, the screen turned read-only at
   once but took the saved copy for an empty one until the server said how
   much text it had saved: for that moment the saved copy read "codeg kept no
