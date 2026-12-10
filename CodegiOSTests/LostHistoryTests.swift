@@ -421,6 +421,11 @@ final class LostHistoryTests: XCTestCase {
         XCTAssertTrue(kept, "the message waits to go with a new session")
         XCTAssertEqual(server.calls("acp_connect").count, 1, "no fresh connect for it")
         XCTAssertNil(model.liveTurn)
+        // The server has no verdict to give: no saved text it could read.
+        let settled = await eventually { !model.awaitingHistoryVerdict }
+        XCTAssertTrue(settled)
+        XCTAssertEqual(model.savedCopy, .loaded([]))
+        XCTAssertTrue(model.savedCopyReady)
     }
 
     func testAGoneSessionIsReadOnlyWhenTheServerSaysItsHistoryIsGone() async throws {
@@ -586,6 +591,96 @@ final class LostHistoryTests: XCTestCase {
         let text = try XCTUnwrap(model.newSessionFromSavedCopy()?.prefill?.text)
         XCTAssertTrue(text.hasSuffix("\n\n---\n\nNow compare their prices"), text)
         XCTAssertTrue(model.queuedMessages.isEmpty, "they moved to the new session")
+    }
+
+    /// A refused connect makes the session read-only before the server says
+    /// how much text it saved. Until its verdict and then its saved text are
+    /// in, the saved copy isn't taken for an empty one: no new session
+    /// starts, and the unsent message stays here. Then it goes with the
+    /// saved text.
+    func testTheUnsentMessageWaitsForTheServersSavedText() async throws {
+        let cache = TranscriptCache(root: root.appendingPathComponent("cache", isDirectory: true))
+        serveDetail(readableDetail)
+        refuseConnects()
+        let savedGate = hold()
+        let savedJSON = savedTurnsJSON
+        server.on("get_conversation_saved_turns") { _ in .held(savedGate, .body(savedJSON)) }
+        let model = makeModel(cache: cache)
+        await model.load()
+        let reads = server.calls("get_folder_conversation").count
+
+        let verdictGate = hold()
+        let lost = lostDetail(saved: 3)
+        server.on("get_folder_conversation") { _ in .held(verdictGate, .body(lost)) }
+        model.draft = "Now compare their prices"
+        model.sendFromComposer()
+        let refused = await eventually {
+            model.isReadOnly && model.queuedMessages.count == 1
+                && self.server.calls("get_folder_conversation").count > reads
+        }
+        XCTAssertTrue(refused, "read-only, and the server is asked for its verdict")
+        XCTAssertTrue(model.awaitingHistoryVerdict)
+        XCTAssertEqual(model.lostHistoryCopy, .saved)
+        XCTAssertNotEqual(model.savedCopy, .loaded([]), "not taken for a copy with nothing in it")
+        XCTAssertFalse(model.savedCopyReady)
+        XCTAssertNil(model.newSessionFromSavedCopy())
+        XCTAssertEqual(model.queuedMessages.map(\.text), ["Now compare their prices"], "the message stays")
+        try? await Task.sleep(for: .milliseconds(600))
+        let assumed = await cachedEntry(cache)
+        XCTAssertNotNil(assumed)
+        XCTAssertNil(assumed?.historyUnavailable, "a verdict the server didn't give isn't kept")
+
+        verdictGate.open()
+        let reading = await eventually { model.historyUnavailable?.savedTurns == 3 && model.savedCopy == .loading }
+        XCTAssertTrue(reading, "the server's verdict, its saved text on its way")
+        XCTAssertFalse(model.awaitingHistoryVerdict)
+        XCTAssertFalse(model.savedCopyReady)
+        XCTAssertNil(model.newSessionFromSavedCopy())
+        XCTAssertEqual(model.queuedMessages.count, 1)
+
+        savedGate.open()
+        let ready = await eventually { model.savedCopyReady }
+        XCTAssertTrue(ready)
+        let text = try XCTUnwrap(model.newSessionFromSavedCopy()?.prefill?.text)
+        let preamble = SavedHistoryText.inlinePreamble(agentName: "Claude Code", title: "Higgsfield alternatives")
+        XCTAssertTrue(text.hasPrefix(preamble), text)
+        XCTAssertTrue(text.contains("## User\n\nDo research on alternatives"), text)
+        XCTAssertTrue(text.hasSuffix("\n\n---\n\nNow compare their prices"), text)
+        XCTAssertTrue(model.queuedMessages.isEmpty, "it moved to the new session")
+        let kept = await eventuallyAsync { await self.cachedEntry(cache)?.historyUnavailable?.savedTurns == 3 }
+        XCTAssertTrue(kept, "the server's verdict is kept")
+    }
+
+    /// The server's verdict didn't come (its read failed): the saved copy
+    /// says so, with Try Again, which asks again; meanwhile nothing starts a
+    /// new session without the saved text.
+    func testAVerdictThatDidntComeIsAskedForAgain() async throws {
+        serveDetail(readableDetail)
+        refuseConnects()
+        serveSavedTurns()
+        let model = makeModel()
+        await model.load()
+
+        server.on("get_folder_conversation") { _ in .fail(.timedOut) }
+        model.draft = "Now compare their prices"
+        model.sendFromComposer()
+        let failed = await eventually { if case .failed = model.savedCopy { return true } else { return false } }
+        XCTAssertTrue(failed)
+        XCTAssertTrue(model.isReadOnly)
+        XCTAssertTrue(model.awaitingHistoryVerdict)
+        XCTAssertFalse(model.savedCopyReady)
+        XCTAssertNil(model.newSessionFromSavedCopy())
+        XCTAssertEqual(model.queuedMessages.count, 1)
+        XCTAssertTrue(server.calls("get_conversation_saved_turns").isEmpty)
+
+        serveDetail(lostDetail(saved: 3))
+        model.retrySavedCopy()
+        let ready = await eventually { model.savedCopyReady }
+        XCTAssertTrue(ready)
+        XCTAssertEqual(model.historyUnavailable?.savedTurns, 3)
+        let text = try XCTUnwrap(model.newSessionFromSavedCopy()?.prefill?.text)
+        XCTAssertTrue(text.contains("## Claude Code\n\nI started **four** research tracks"), text)
+        XCTAssertTrue(text.hasSuffix("\n\n---\n\nNow compare their prices"), text)
     }
 
     func testWithNothingSavedTheNewSessionStartsEmpty() async throws {

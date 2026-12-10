@@ -125,6 +125,13 @@ final class SessionDetailViewModel {
     /// Continue, fork, option change or Talk), and it shows the copy this
     /// iPhone kept or the text the server saved (``lostHistoryCopy``).
     private(set) var historyUnavailable: HistoryUnavailable?
+    /// ``historyUnavailable`` is this screen's own conclusion (a connect
+    /// refused for it, or the agent said it has no record of the session)
+    /// and the server's verdict isn't in yet: how much text the server saved
+    /// is unknown, so its saved copy isn't taken for an empty one, no new
+    /// session starts from it, and the transcript cache doesn't keep it
+    /// (``confirmLostHistory()``).
+    private(set) var awaitingHistoryVerdict = false
     /// The text the server saved of a session whose history is gone, when
     /// that is the copy shown.
     private(set) var savedCopy: SavedCopyState = .notLoaded
@@ -1249,7 +1256,9 @@ final class SessionDetailViewModel {
             conversationID: id, savedAt: Date(), summary: summary, selectorState: summary.selectorState,
             sessionStats: sessionStats, folder: folder, turnsOffset: turnsOffset,
             prefixHash: windowPrefixHash, turnsTotal: windowTotal, turns: turns,
-            historyUnavailable: historyUnavailable
+            // A verdict the server hasn't given would open the session
+            // later as one with no saved text.
+            historyUnavailable: awaitingHistoryVerdict ? nil : historyUnavailable
         )
         let key = cacheServerKey
         cacheSaveTask?.cancel()
@@ -5509,13 +5518,14 @@ final class SessionDetailViewModel {
     }
 
     /// "Start a new session from this" can open its draft: the copy shown is
-    /// in (this iPhone's, or the server's saved text once read).
+    /// in (this iPhone's, or the server's saved text once read). Never while
+    /// the server hasn't said how much it saved: its text may be on its way.
     var savedCopyReady: Bool {
         switch lostHistoryCopy {
         case .iPhone?: return true
         case .saved?:
-            if case .loaded = savedCopy { return true }
-            return false
+            guard !awaitingHistoryVerdict, case .loaded = savedCopy else { return false }
+            return true
         case nil: return false
         }
     }
@@ -5531,6 +5541,7 @@ final class SessionDetailViewModel {
             enterHistoryUnavailable(verdict)
         } else if historyUnavailable != nil, serverHasTurns {
             historyUnavailable = nil
+            awaitingHistoryVerdict = false
             savedCopyTask?.cancel()
             savedCopyTask = nil
             savedCopy = .notLoaded
@@ -5541,10 +5552,14 @@ final class SessionDetailViewModel {
 
     /// The session's history is gone: nothing connects it from now on (a
     /// waiting resend, the idle watch, Talk on it end), and the copy it shows
-    /// is brought in.
-    private func enterHistoryUnavailable(_ verdict: HistoryUnavailable) {
+    /// is brought in. `verdict` is the server's (from a read, or kept in the
+    /// transcript cache), unless `fromServer` is false
+    /// (``assumeHistoryUnavailable()``).
+    private func enterHistoryUnavailable(_ verdict: HistoryUnavailable, fromServer: Bool = true) {
         let previous = historyUnavailable
+        let wasAwaiting = awaitingHistoryVerdict
         historyUnavailable = verdict
+        awaitingHistoryVerdict = !fromServer
         if previous == nil {
             unsentResendTask?.cancel()
             unsentResendTask = nil
@@ -5559,13 +5574,30 @@ final class SessionDetailViewModel {
             if TalkCenter.shared.isActive(conversationID) { TalkCenter.shared.end() }
         }
         loadSavedCopyIfNeeded()
-        if previous != verdict { scheduleCacheSave() }
+        // The server's verdict can match the assumed one, which the cache
+        // didn't keep: it keeps it now.
+        if previous != verdict || wasAwaiting != awaitingHistoryVerdict { scheduleCacheSave() }
+    }
+
+    /// This screen found the session's history gone before the server said
+    /// so (a connect refused for it, or the agent has no record of the
+    /// session): read-only at once, and the server is asked for its verdict,
+    /// which says how much text it saved. Until then the saved copy waits:
+    /// an assumed verdict saves none, and a new session started from it
+    /// would carry no history the server has.
+    private func assumeHistoryUnavailable() {
+        guard historyUnavailable == nil else { return }
+        enterHistoryUnavailable(HistoryUnavailable(), fromServer: false)
+        Task { [weak self] in await self?.confirmLostHistory() }
     }
 
     /// The server's saved text, when it is the copy shown and isn't in (or
-    /// on its way) yet. With nothing saved there is nothing to read.
+    /// on its way) yet. With nothing saved there is nothing to read; with
+    /// the server's verdict not in yet, what it saved isn't known.
     private func loadSavedCopyIfNeeded() {
-        guard let lost = historyUnavailable, lostHistoryCopy == .saved, let id = conversationID else { return }
+        guard let lost = historyUnavailable, lostHistoryCopy == .saved, let id = conversationID,
+              !awaitingHistoryVerdict
+        else { return }
         switch savedCopy {
         case .loading:
             return
@@ -5593,22 +5625,42 @@ final class SessionDetailViewModel {
         }
     }
 
-    /// "Try Again" on a saved copy that didn't load.
+    /// "Try Again" on a saved copy that didn't load, or on the server's
+    /// verdict that didn't come.
     func retrySavedCopy() {
         guard case .failed = savedCopy else { return }
         savedCopy = .notLoaded
-        loadSavedCopyIfNeeded()
+        if awaitingHistoryVerdict {
+            Task { [weak self] in await self?.confirmLostHistory() }
+        } else {
+            loadSavedCopyIfNeeded()
+        }
     }
 
     /// Ask the server whether the session's history is gone, and take its
     /// verdict (why, and how much text it saved). A server that predates
-    /// the verdict, or one that can't be reached, leaves things as they are.
+    /// the verdict leaves things as they are, and an assumed verdict then
+    /// stands as the last word: no saved text it could read. A read that
+    /// fails while the verdict is assumed fails the saved copy, whose Try
+    /// Again asks again.
     private func confirmLostHistory() async {
-        guard let id = conversationID,
-              let detail = try? await client.conversationDetail(id: id, window: .tail(1)),
-              conversationID == id, let verdict = detail.historyUnavailable
-        else { return }
-        enterHistoryUnavailable(verdict)
+        guard let id = conversationID else { return }
+        let detail: ConversationDetail
+        do {
+            detail = try await client.conversationDetail(id: id, window: .tail(1))
+        } catch {
+            guard conversationID == id, awaitingHistoryVerdict, lostHistoryCopy == .saved,
+                  savedCopy == .notLoaded
+            else { return }
+            savedCopy = .failed(Self.describe(error))
+            return
+        }
+        guard conversationID == id else { return }
+        if let verdict = detail.historyUnavailable {
+            enterHistoryUnavailable(verdict)
+        } else if awaitingHistoryVerdict, let assumed = historyUnavailable {
+            enterHistoryUnavailable(assumed)
+        }
     }
 
     /// Throws ``HistoryUnavailableError`` when the session takes no connect.
@@ -5629,10 +5681,7 @@ final class SessionDetailViewModel {
     private func keepUnsentForLostHistory(userTurnID: String, live: LiveTurn, text: String,
                                           attachments sending: [Attachment], clientMessageID: String,
                                           error: Error, previous: SendFailure?, spoken: Bool) {
-        if historyUnavailable == nil {
-            enterHistoryUnavailable(HistoryUnavailable())
-            Task { [weak self] in await self?.confirmLostHistory() }
-        }
+        assumeHistoryUnavailable()
         keepUnsent(userTurnID: userTurnID, live: live, text: text, attachments: sending,
                    clientMessageID: clientMessageID, error: error, previous: previous, spoken: spoken)
         // The read-only view says why; the message box isn't there.
@@ -5648,9 +5697,8 @@ final class SessionDetailViewModel {
     private func sessionLoadFailed(code: String, live: LiveTurn) {
         switch code {
         case "resource_not_found":
-            if historyUnavailable == nil { enterHistoryUnavailable(HistoryUnavailable()) }
+            assumeHistoryUnavailable()
             failLive(live, message: HistoryUnavailableError().errorDescription)
-            Task { [weak self] in await self?.confirmLostHistory() }
         case "session_unavailable":
             Task { [weak self] in await self?.confirmLostHistory() }
         default:
@@ -5663,9 +5711,11 @@ final class SessionDetailViewModel {
     /// holds the copy shown (this iPhone's, or the server's saved text) with
     /// a preamble, inline or attached as a file when long, and the messages
     /// this session never sent, which move with it. Nothing is sent. Nil
-    /// while the server's saved text is still on its way or couldn't be read.
+    /// while the server's saved text is still on its way or couldn't be read,
+    /// and while the server hasn't said how much it saved
+    /// (``savedCopyReady``).
     func newSessionFromSavedCopy() -> NewSessionRequest? {
-        guard let id = conversationID, let summary, let copy = lostHistoryCopy else { return nil }
+        guard let id = conversationID, let summary, let copy = lostHistoryCopy, savedCopyReady else { return nil }
         let kept: [SavedTurn]
         let source: SavedHistoryText.Source
         switch copy {

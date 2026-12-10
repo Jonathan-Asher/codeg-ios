@@ -749,6 +749,17 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Fixed
 
+- Start a new session from this no longer leaves out the saved text right
+  after a message is refused. When a message couldn't be sent because the
+  agent no longer has the session's history, the screen turned read-only at
+  once but took the saved copy for an empty one until the server said how
+  much text it had saved: for that moment the saved copy read "codeg kept no
+  text of this session.", Start a new session from this was enabled, and
+  tapping it moved the unsent message into a new session without the
+  earlier conversation. If that question to the server failed, the screen
+  stayed that way. Now the saved copy shows as loading and the button waits
+  until the server has answered and its saved text is in; a question that
+  fails shows "Couldn't load the saved copy" with Try Again.
 - A message edited on the desktop shows here as edited (1.4.15, 2026-12-06). codeg
   can now edit a sent message in place where the agent rewinds its session:
   the edited message and every turn after it are replaced in the same

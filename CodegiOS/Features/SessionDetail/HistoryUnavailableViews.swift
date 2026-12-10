@@ -17,6 +17,9 @@ struct HistoryUnavailableBanner: View {
     var unsentCount = 0
     /// The copy shown is in, so the new session can start from it.
     var ready = true
+    /// The server said how much text it saved: false while a verdict this
+    /// screen reached on its own waits for the server's.
+    var savedTextKnown = true
     /// Nil where this screen can't open a new session (previews).
     var onStartNew: (() -> Void)?
 
@@ -31,6 +34,8 @@ struct HistoryUnavailableBanner: View {
         switch copy {
         case .iPhone:
             return Text("It can’t be resumed or forked. This is the copy kept on this iPhone.")
+        case .saved where !savedTextKnown:
+            return Text("It can’t be resumed or forked.")
         case .saved where info.savedTurns > 0:
             return Text("It can’t be resumed or forked. This is the text codeg saved for search: a partial copy, with the messages only and no tool output.")
         case .saved:
@@ -39,7 +44,7 @@ struct HistoryUnavailableBanner: View {
     }
 
     private var startHint: Text {
-        if copy == .saved, info.savedTurns <= 0 {
+        if copy == .saved, savedTextKnown, info.savedTurns <= 0 {
             return Text("Opens a new \(agentName) session in this folder. There is no saved text to carry over.")
         }
         return Text("Opens a new \(agentName) session in this folder with the saved text in its message box. Nothing is sent until you send it.")

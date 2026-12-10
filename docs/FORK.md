@@ -2954,6 +2954,19 @@ The server side is codeg fork.230's `commands/lost_history.rs`.
   or its process went away) only when the server's verdict says the history
   is gone; `session_archived` and `session_busy` fail the turn as before. A
   send under way when it happened keeps its message the same way.
+- **The screen's own verdict.** Both of those make the session read-only
+  before the server's verdict is in (`assumeHistoryUnavailable()`), with a
+  `HistoryUnavailable()` that says nothing was saved. Until the verdict's
+  read (`confirmLostHistory()`) answers, `awaitingHistoryVerdict` is set:
+  the saved copy isn't fetched or taken for an empty one (it shows
+  "Loading the saved copy…"), `savedCopyReady` is false and
+  `newSessionFromSavedCopy()` is nil, so the unsent message stays queued
+  rather than moving into a new session without the saved text; the banner
+  says only that it can't be resumed or forked; and the transcript cache
+  isn't given the verdict. A read that fails fails the saved copy, whose Try
+  Again reads the verdict again. A server without the verdict leaves the
+  screen's own as the last word (nothing saved it can read). This iPhone's
+  copy, when it holds turns, is ready meanwhile, as before.
   `ForkError.historyUnavailable` says "This session’s history is gone, so it
   can’t be forked." for a list row's fork too.
 - **Strings.** The banner, the labels, the saved copy's states, the

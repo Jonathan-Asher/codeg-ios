@@ -611,6 +611,7 @@ struct SessionDetailView: View {
                 copy: model.lostHistoryCopy ?? .saved,
                 unsentCount: model.queuedMessages.count,
                 ready: model.savedCopyReady,
+                savedTextKnown: !model.awaitingHistoryVerdict,
                 onStartNew: startFromSavedCopy
             )
         }

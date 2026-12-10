@@ -13059,6 +13059,16 @@
         }
       }
     },
+    "It can’t be resumed or forked." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它无法恢复或分叉。"
+          }
+        }
+      }
+    },
     "%lld unsent messages go with it." : {
       "extractionState" : "manual",
       "localizations" : {
