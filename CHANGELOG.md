@@ -12,6 +12,17 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Added
 
+- Choose a model by its provider (1.4.17, 2026-12-12). When a session's
+  model list spans two or more providers and nine or more models, as Pi's
+  usually does, the options sheet shows it as one row with the current
+  model and its provider ("GLM 5.3 · Mistral"). Tap it for the providers,
+  each with its number of models and the current model's provider checked,
+  then tap a provider for its models; picking one applies it and returns to
+  the sheet. The search field above the providers matches provider and
+  model names and lists the matching models under their providers, so
+  "glm mistral" finds Mistral's GLM 5.3 in one step. Providers are spelled
+  as on the desktop (BaseTen, FriendliAI, Z.ai). Shorter lists keep their
+  rows in the sheet, as before.
 - Search every server at once (1.4.16, 2026-12-10). With two or more codeg servers saved, the
   Search tab looks for sessions and messages on all of them, and each
   result says which server it is on. Results are sorted by how recent or
