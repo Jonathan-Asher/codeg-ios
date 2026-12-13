@@ -3419,6 +3419,54 @@ held, so it gave up and added its reply after the dropped turns.
   on a conversation rewound elsewhere, the prefetcher; a stale read of the
   rewound conversation still changes nothing).
 
+### Choosing a model by provider (1.4.17)
+
+`Models/ModelProviders.swift` (the logic, no UI),
+`Features/SessionDetail/ModelProviderPickerViews.swift` and
+`AgentOptionsButton.swift`. Ported from codeg's desktop model picker
+(`src/lib/model-provider.ts`, `model-config-groups.ts`,
+`model-provider-panes.ts`).
+
+Pi's model selector is one flat list whose values read `provider/model-id`
+and names `provider/Name`; the server adds no groups. The sheet showed every
+row of every provider in one list, so the model wanted under one provider was
+hard to find.
+
+- **Grouping.** As on the desktop, a model selector (`id == "model"` or
+  category `model`) without groups of its own is grouped by each value's
+  first-"/" segment, models with no prefix first and headerless; a shared
+  `Provider/` in every row's name becomes the header. The agent's own groups
+  (Hermes) are kept as sent. For Pi only, each header is the provider's name
+  (`ModelProviderNames.label`: the desktop's table, mistral → Mistral,
+  baseten → BaseTen, friendliai → FriendliAI, zai → Z.ai, else Title Case)
+  and each row drops the provider prefix and a trailing "(Provider)" that
+  repeats it ("GLM 5.3 (BaseTen)" → "GLM 5.3").
+- **The rule.** Two or more providers with models and nine or more models
+  in total (the desktop's `PROVIDER_PANES_MIN_OPTIONS`) make the option one
+  row in the sheet: the current model with its provider, "GLM 5.3 ·
+  Mistral" (Pi; other agents show the model and its group's name). It pushes
+  the provider list (each provider's model count, the current model's
+  provider checked with that model under it), and a provider pushes its
+  models. Every other option, and a shorter model list, keeps the inline
+  rows unchanged.
+- **Search.** The field above the providers matches every word of the query
+  against a model's name, its value and its provider's name (the desktop's
+  `filterModelGroups`), and lists the matches under their providers to pick
+  from at once: "glm mistral" is Mistral's GLM rows.
+- **Picking.** A model is applied with `selectConfig(optionId:valueId:)` and
+  the same `AgentOptionsGate` as the inline rows (live mid-turn; the next pick
+  waits for one in flight), then the sheet's navigation path is emptied and
+  the row shows the change on its way. Before a new session connects, the
+  pick is saved for the connect as before.
+- **Where.** The options sheet serves both an open session and the new-session
+  sheet. Settings › Agents takes a model as typed text and Talk picks no
+  model, so neither has a long list to split.
+- **Tests.** `ModelProviderPickerTests` (provider names, splitting, the
+  grouping of a flat list and the agent's own groups, the 2/9 rule, the
+  current model's label, search, and a pick applied and the way back) and
+  `ModelProviderScreenshotTests` (the sheet row, the providers, Mistral's
+  models and two searches, from a seven-provider Pi list).
+
 ## Session lists
 
 The Chats folder cards, a folder's full list, Activity and Search share one

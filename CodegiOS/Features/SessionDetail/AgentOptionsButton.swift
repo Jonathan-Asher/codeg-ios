@@ -111,6 +111,10 @@ struct AgentOptionsSheet: View {
 
     @Environment(\.dismiss) private var dismiss
 
+    /// The model screens pushed from a model list split by provider
+    /// (``ModelProviderPicker``); emptied to come back once a model is picked.
+    @State private var path: [AgentOptionsRoute] = []
+
     init(isBusy: Bool, cardWaiting: Bool, options: AgentOptionsModel, newSession: NewSessionAgentConfig?,
          branch: SessionBranchConfig?, dismissSheet: @escaping () -> Void = {}) {
         self.isBusy = isBusy
@@ -122,7 +126,7 @@ struct AgentOptionsSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ZStack {
                 CodegBackground()
                 ScrollView {
@@ -165,6 +169,9 @@ struct AgentOptionsSheet: View {
                     .padding(16)
                 }
             }
+            .navigationDestination(for: AgentOptionsRoute.self) { route in
+                destination(route)
+            }
             .navigationTitle(newSession == nil ? Text("Options") : Text("New Session"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
@@ -174,6 +181,23 @@ struct AgentOptionsSheet: View {
                         .foregroundStyle(Theme.accent)
                 }
             }
+        }
+    }
+
+    // MARK: - Model by provider
+
+    private var modelPickerContext: ModelPickerContext {
+        ModelPickerContext(options: options, isBusy: isBusy, cardWaiting: cardWaiting,
+                           close: { path.removeAll() })
+    }
+
+    @ViewBuilder
+    private func destination(_ route: AgentOptionsRoute) -> some View {
+        switch route {
+        case .modelProviders(let optionID):
+            ModelProviderListView(optionID: optionID, context: modelPickerContext)
+        case .modelProvider(let optionID, let providerKey):
+            ModelProviderModelsView(optionID: optionID, providerKey: providerKey, context: modelPickerContext)
         }
     }
 
@@ -487,10 +511,11 @@ struct AgentOptionsSheet: View {
         }
     }
 
-    /// One config option. Renders grouped options (group label + its options) when
-    /// `groups` is non-empty, ELSE the flat options — never both, matching the
-    /// web's `groups.length > 0 ? groups : options` ternary (the source of the
-    /// duplicate rows when both were rendered).
+    /// One config option. A long model list across providers (``ModelProviderPicker``)
+    /// is one row that pushes its providers. Otherwise it renders grouped options
+    /// (group label + its options) when `groups` is non-empty, ELSE the flat
+    /// options — never both, matching the web's `groups.length > 0 ? groups :
+    /// options` ternary (the source of the duplicate rows when both were rendered).
     @ViewBuilder
     private func configSection(_ option: SessionConfigOption) -> some View {
         let gate = availability(.config(option))
@@ -504,7 +529,13 @@ struct AgentOptionsSheet: View {
     private func configRows(_ option: SessionConfigOption, enabled: Bool) -> some View {
         let groups = option.kind.selectGroups ?? []
         let flat = option.kind.selectOptions ?? []
-        if !groups.isEmpty {
+        if let picker = ModelProviderPicker(option: option, agent: options.agentType,
+                                            currentValue: options.selectedConfig[option.id]) {
+            OptionSection(title: Text(verbatim: option.name)) {
+                ModelProviderSheetRow(option: option, picker: picker,
+                                      isApplying: options.applying.contains(option.id), enabled: enabled)
+            }
+        } else if !groups.isEmpty {
             OptionSection(title: Text(verbatim: option.name)) {
                 ForEach(Array(groups.enumerated()), id: \.element.id) { groupIndex, group in
                     if groupIndex > 0 { rowSeparator }
@@ -586,7 +617,7 @@ struct OptionSection<Content: View>: View {
 }
 
 /// A single selectable option row (radio-style), with a trailing check or spinner.
-private struct OptionRow: View {
+struct OptionRow: View {
     let title: String
     let subtitle: String?
     let isSelected: Bool

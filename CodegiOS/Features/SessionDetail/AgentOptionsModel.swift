@@ -123,7 +123,8 @@ final class AgentOptionsModel {
     /// between launches).
     private var cache: [AgentType: AgentOptionsSnapshot] = [:]
 
-    private var agentType: AgentType?
+    /// The agent whose options the sheet shows (set by `prepare`).
+    private(set) var agentType: AgentType?
     private var workingDir: String?
     private var loadTask: Task<Void, Never>?
     /// The cheap auto snapshot-load kicked off on `prepare`.
