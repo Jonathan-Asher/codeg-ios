@@ -9,11 +9,20 @@ struct SessionTitleView: View {
     let agentName: String
     /// Marked critical: a red flag beside the title.
     var critical = false
+    /// Archived on its own (opened from search or a link): an archive box
+    /// beside the title.
+    var archived = false
 
     var body: some View {
         VStack(spacing: 1) {
             HStack(spacing: 4) {
                 if critical { CriticalFlag(size: 10) }
+                if archived {
+                    Image(systemName: "archivebox")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Theme.textSecondary)
+                        .accessibilityLabel(Text("Archived session"))
+                }
                 title
                     .font(.headline)
                     .foregroundStyle(Theme.textPrimary)

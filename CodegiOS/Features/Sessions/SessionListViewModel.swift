@@ -180,7 +180,7 @@ final class SessionListViewModel {
     /// Pinned conversations across all folders, most-recently-pinned first,
     /// after applying the search filter.
     func pinned(searchText: String) -> [ConversationSummary] {
-        matching(conversations.filter(\.isPinned), searchText)
+        matching(listed.filter(\.isPinned), searchText)
             .sorted { ($0.pinnedAt ?? .distantPast) > ($1.pinnedAt ?? .distantPast) }
     }
 
@@ -197,7 +197,7 @@ final class SessionListViewModel {
         // root folder's header (matching the web), not a hidden worktree row.
         let map = childToParent
         let archivedIDs = archivedFolderIDs
-        let unpinnedByGroup = Dictionary(grouping: conversations.filter { !$0.isPinned }) {
+        let unpinnedByGroup = Dictionary(grouping: listed.filter { !$0.isPinned }) {
             FolderVisibility.mergedFolderId($0.folderId, childToParent: map)
         }
         return sortedFolders.compactMap { folder in
@@ -216,11 +216,27 @@ final class SessionListViewModel {
     func ungrouped(searchText: String) -> [ConversationSummary] {
         let map = childToParent
         let known = Set(sortedFolders.map(\.id))
-        return matching(conversations.filter {
+        return matching(listed.filter {
             !$0.isPinned && !known.contains(FolderVisibility.mergedFolderId($0.folderId, childToParent: map))
         }, searchText)
         .sorted { $0.recency > $1.recency }
     }
+
+    /// The sessions the normal lists show: all but those archived on their
+    /// own (``ConversationSummary/isArchived``), which go under the folded
+    /// "Archived" row instead.
+    private var listed: [ConversationSummary] { conversations.filter { !$0.isArchived } }
+
+    /// The sessions archived on their own, most recent first, after the
+    /// search filter: the folded "Archived" row's. Empty on a server that
+    /// can't archive a single session.
+    func archivedSessions(searchText: String) -> [ConversationSummary] {
+        matching(conversations.filter(\.isArchived), searchText)
+            .sorted { $0.recency > $1.recency }
+    }
+
+    /// Whether the server archives single sessions (it sent `archived_at`).
+    var sessionArchiveSupported: Bool { conversations.contains(where: \.archiveReported) }
 
     private func trimmed(_ s: String) -> String {
         s.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -246,15 +262,45 @@ final class SessionListViewModel {
     func setPinned(_ conversation: ConversationSummary, pinned: Bool) async {
         guard let idx = conversations.firstIndex(where: { $0.id == conversation.id }) else { return }
         let previous = conversations[idx].pinnedAt
+        let previousArchive = conversations[idx].archivedAt
         conversations[idx].pinnedAt = pinned ? Date() : nil
+        // Pinning an archived session takes it out of the archive (the server
+        // does the same).
+        if pinned { conversations[idx].archivedAt = nil }
         do {
             try await client.setPinned(conversationId: conversation.id, pinned: pinned)
         } catch {
             if let i = conversations.firstIndex(where: { $0.id == conversation.id }) {
                 conversations[i].pinnedAt = previous
+                conversations[i].archivedAt = previousArchive
             }
             self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
+    }
+
+    // MARK: - Archiving one session
+
+    /// Show a session archived (or not) at once. Archiving also clears its
+    /// pin, as the server does. Returns what it was, for putting it back.
+    @discardableResult
+    func setArchivedLocally(_ conversationID: Int, archived: Bool)
+        -> (archivedAt: Date?, pinnedAt: Date?)? {
+        guard let idx = conversations.firstIndex(where: { $0.id == conversationID }) else { return nil }
+        let before = (conversations[idx].archivedAt, conversations[idx].pinnedAt)
+        if archived {
+            conversations[idx].archivedAt = before.0 ?? Date()
+            conversations[idx].pinnedAt = nil
+        } else {
+            conversations[idx].archivedAt = nil
+        }
+        return before
+    }
+
+    /// Put back what ``setArchivedLocally(_:archived:)`` changed.
+    func restoreArchive(_ conversationID: Int, archivedAt: Date?, pinnedAt: Date?) {
+        guard let idx = conversations.firstIndex(where: { $0.id == conversationID }) else { return }
+        conversations[idx].archivedAt = archivedAt
+        conversations[idx].pinnedAt = pinnedAt
     }
 
     // MARK: - Loading

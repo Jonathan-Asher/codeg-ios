@@ -30,6 +30,7 @@ final class SpacesScreenshotTests: XCTestCase {
         var minutesAgo: Double
         var turnState: String?
         var pinned = false
+        var archived = false
     }
 
     private func json(_ s: Session) -> String {
@@ -40,6 +41,8 @@ final class SpacesScreenshotTests: XCTestCase {
         ]
         object["turn_state"] = s.turnState ?? NSNull()
         if s.pinned { object["pinned_at"] = iso(now.addingTimeInterval(-s.minutesAgo * 60)) }
+        // A server that archives single sessions sends the key on every row.
+        object["archived_at"] = s.archived ? iso(now.addingTimeInterval(-s.minutesAgo * 60 + 600)) : NSNull()
         return String(data: try! JSONSerialization.data(withJSONObject: object), encoding: .utf8)!
     }
 
@@ -109,6 +112,10 @@ final class SpacesScreenshotTests: XCTestCase {
             Session(id: 114, folder: 2, title: "Old crash in the terminal tab", minutesAgo: 3_000),
             Session(id: 115, folder: 1, title: "Benchmark the history indexer", agent: "codex", minutesAgo: 3_400),
             Session(id: 116, folder: 4, title: "Weekly status digest", agent: "gemini", minutesAgo: 4_000),
+            Session(id: 117, folder: 1, title: "Try WAL mode for the history index", minutesAgo: 5_200,
+                    archived: true),
+            Session(id: 118, folder: 3, title: "Old intake form questions", agent: "codex", minutesAgo: 7_000,
+                    archived: true),
         ]
         let boxFolders = [folderJSON(1, "codeg", "#6E8BFF"), folderJSON(2, "codeg-ios", "#3CC7A0"),
                           folderJSON(3, "legalix", "#E59A55"), folderJSON(4, "ecom", "#C27BF0")]
@@ -201,6 +208,47 @@ final class SpacesScreenshotTests: XCTestCase {
         }
     }
 
+    func testRenderDefaultPageArchivedRow() throws {
+        app.spaces.settle(on: SpacePageKey(server: boxID, space: 1))
+        for style in Shot.styles {
+            try Shot.capture("spaces-default-archived", style, settle: 1.6, prepare: { window in
+                guard let page = Self.visiblePageScrollView(in: window) else { return XCTFail("no page") }
+                let bottom = page.contentSize.height - page.bounds.height + page.adjustedContentInset.bottom
+                page.setContentOffset(CGPoint(x: 0, y: max(0, bottom)), animated: false)
+            }) { home() }
+        }
+    }
+
+    /// A swipe from Legalix (blue) to Ecom (red) in steps, for the swipe
+    /// strip: the page follows the finger and the tint blends between them.
+    func testRenderSwipeSteps() throws {
+        app.spaces.settle(on: SpacePageKey(server: boxID, space: 5))
+        for (index, fraction) in [0.0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1.0].enumerated() {
+            try Shot.capture("spaces-swipe-step\(index)", .light, settle: index == 0 ? 1.6 : 1.0, prepare: { window in
+                guard let pager = Self.pagerScrollView(in: window) else { return XCTFail("no pager") }
+                pager.setContentOffset(CGPoint(x: pager.bounds.width * fraction, y: 0), animated: false)
+            }) { home() }
+        }
+    }
+
+    /// The long-press menu of a session on a space page: Move to Space…,
+    /// Remove from the space, Archive Session above the folder's Archive.
+    func testRenderLongPressMenu() async throws {
+        await app.activity.refresh(client: box.client)
+        app.spaces.settle(on: SpacePageKey(server: boxID, space: 5))
+        let list = try XCTUnwrap(app.spaces.existingListModel(boxID))
+        let rows = [103, 107, 112].compactMap { id in list.conversations.first { $0.id == id } }
+        let page = try XCTUnwrap(app.spaces.page(SpacePageKey(server: boxID, space: 5)))
+        let target = rows[1]
+        for style in Shot.styles {
+            MenuShot.rowFrame = .zero
+            try MenuShot.capture("spaces-long-press", style) {
+                LongPressHost(app: app, rows: rows, target: target.id,
+                              menu: { self.app.spaces.rowMenu(for: $0, on: page, inTabs: true) })
+            }
+        }
+    }
+
     func testRenderSpaceList() throws {
         app.spaces.settle(on: SpacePageKey(server: boxID, space: 5))
         app.spaces.listPresented = true
@@ -230,6 +278,25 @@ final class SpacesScreenshotTests: XCTestCase {
         }
     }
 
+    /// The shown page's own (vertical) scroll view.
+    static func visiblePageScrollView(in window: UIWindow) -> UIScrollView? {
+        var found: UIScrollView?
+        func walk(_ view: UIView) {
+            if found != nil { return }
+            if let scroll = view as? UIScrollView, scroll.contentSize.height > scroll.bounds.height,
+               scroll.contentSize.width <= scroll.bounds.width + 1 {
+                let frame = scroll.convert(scroll.bounds, to: window)
+                if abs(frame.minX) < 2, frame.width > window.bounds.width * 0.9 {
+                    found = scroll
+                    return
+                }
+            }
+            view.subviews.forEach(walk)
+        }
+        walk(window)
+        return found
+    }
+
     /// The pager: the horizontal scroll view wider than the screen.
     static func pagerScrollView(in view: UIView) -> UIScrollView? {
         if let scroll = view as? UIScrollView, scroll.contentSize.width > scroll.bounds.width * 2,
@@ -253,5 +320,110 @@ private struct SpacesShotHost: View {
             SpacesHomeView(app: app, cardNamespace: namespace)
         }
         .environment(app.actions)
+    }
+}
+
+
+/// A space page's rows as the long-press shot shows them: the page's
+/// backdrop and a card of real session rows (their real menu), the target
+/// row reporting where it is so the test can press it.
+private struct LongPressHost: View {
+    let app: AppModel
+    let rows: [ConversationSummary]
+    let target: Int
+    let menu: (ConversationSummary) -> SpaceRowMenu?
+
+    var body: some View {
+        ZStack {
+            CodegBackground().ignoresSafeArea()
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(rows) { conv in
+                        SessionRow(conversation: conv, isSelected: false, folderName: "legalix",
+                                   onTap: {}, style: .inset, spaceMenu: menu(conv))
+                            .padding(.horizontal, 6)
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                                if conv.id == target { MenuShot.rowFrame = frame }
+                            }
+                    }
+                }
+                .padding(.vertical, 8)
+                .background(Theme.bgElevated, in: RoundedRectangle(cornerRadius: Theme.Radius.lg))
+                .padding(.horizontal, Theme.Layout.screenHMargin)
+                .padding(.top, 140)
+            }
+        }
+        .environment(app.actions)
+    }
+}
+
+/// Opens a row's context menu the way a long press does, and captures the
+/// screen with the menu. The menu is opened through UIKit's private
+/// `_presentMenuAtLocation:` (test code only); where an iOS version lacks
+/// it, the shot is skipped rather than failed.
+@MainActor
+enum MenuShot {
+    static var rowFrame: CGRect = .zero
+
+    static func capture<Content: View>(_ name: String, _ style: UIUserInterfaceStyle,
+                                       @ViewBuilder _ content: () -> Content) throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = scene.screen.bounds
+        window.overrideUserInterfaceStyle = style
+        window.windowLevel = .alert + 1
+        window.rootViewController = UIHostingController(rootView: content())
+        window.isHidden = false
+        window.makeKey()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+        settle(1.6)
+        guard rowFrame != .zero else { return XCTFail("the row never laid out") }
+        let point = CGPoint(x: rowFrame.midX, y: rowFrame.midY)
+        let interactions = contextMenuInteractions(in: window)
+        let selector = NSSelectorFromString("_presentMenuAtLocation:")
+        guard let interaction = interactions.first(where: { interaction in
+            guard let view = interaction.view else { return false }
+            return view.bounds.contains(view.convert(point, from: window))
+        }), interaction.responds(to: selector), let view = interaction.view else {
+            print("shot: \(name) skipped (no context menu interaction to press)")
+            return
+        }
+        let before = Set(scene.windows.map(ObjectIdentifier.init))
+        typealias Present = @convention(c) (AnyObject, Selector, CGPoint) -> Void
+        let present = unsafeBitCast(interaction.method(for: selector), to: Present.self)
+        present(interaction, selector, view.convert(point, from: window))
+        settle(1.8)
+
+        // Our window, then any window the menu brought.
+        let added = scene.windows.filter { !before.contains(ObjectIdentifier($0)) && !$0.isHidden }
+        let format = UIGraphicsImageRendererFormat(for: window.traitCollection)
+        format.scale = scene.screen.scale
+        let image = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+            _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            for extra in added { _ = extra.drawHierarchy(in: extra.frame, afterScreenUpdates: true) }
+        }
+        interaction.dismissMenu()
+        settle(0.6)
+        let data = try XCTUnwrap(image.pngData())
+        let dir = Shot.directory
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("\(name)-\(style == .dark ? "dark" : "light").png")
+        try data.write(to: url)
+        print("shot: \(url.path)")
+    }
+
+    private static func contextMenuInteractions(in view: UIView) -> [UIContextMenuInteraction] {
+        view.interactions.compactMap { $0 as? UIContextMenuInteraction }
+            + view.subviews.flatMap { contextMenuInteractions(in: $0) }
+    }
+
+    private static func settle(_ seconds: TimeInterval) {
+        let until = Date().addingTimeInterval(seconds)
+        while Date() < until {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
     }
 }

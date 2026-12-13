@@ -56,11 +56,21 @@ struct SpaceListSheet: View {
         let pages = spaces.pages
         let badges = spaces.badges(for: pages)
         let shown = spaces.shownKey
+        @Bindable var model = app
         NavigationStack {
             List {
                 ForEach(app.serverStore.servers) { server in
                     serverSection(server, pages: pages.filter { $0.server.id == server.id },
                                   badges: badges, shown: shown)
+                }
+                Section {
+                    // The title used to be the server menu: managing servers
+                    // lives here now (Settings doesn't list them).
+                    NavigationLink {
+                        ServerListView(store: model.serverStore, selectedServerID: $model.selectedServerID)
+                    } label: {
+                        Label("Manage Servers…", systemImage: "server.rack")
+                    }
                 }
             }
             .environment(\.editMode, $editMode)

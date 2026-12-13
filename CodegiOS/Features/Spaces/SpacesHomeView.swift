@@ -60,6 +60,17 @@ struct SpacesHomeView: View {
                     .padding(.vertical, Theme.Layout.screenTopInset)
                 }
                 .scrollDismissesKeyboard(.immediately)
+            } else if pages.isEmpty {
+                // No server saved (the last one was just removed): server
+                // management lives in the space list, which needs one, so
+                // it's offered right here.
+                ColumnPlaceholder(
+                    icon: "bubble.left.and.bubble.right",
+                    title: "No Server",
+                    message: "Add a codeg server to see its spaces and sessions.",
+                    actionTitle: "Manage Servers",
+                    action: { app.serversSheetPresented = true }
+                )
             } else {
                 pagerView(pages)
             }

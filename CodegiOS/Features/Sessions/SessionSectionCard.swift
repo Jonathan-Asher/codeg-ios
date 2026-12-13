@@ -148,6 +148,9 @@ struct SessionSectionFullScreen: View {
     /// Passed fresh by the host each render (never a frozen snapshot), so a
     /// background refresh while this is open keeps the list current.
     let conversations: [ConversationSummary]
+    /// The group's sessions archived on their own, under a folded
+    /// "Archived" row after the others.
+    var archived: [ConversationSummary] = []
     var folderName: (ConversationSummary) -> String? = { _ in nil }
     /// The session that is open (iPad) or was opened last (iPhone).
     var markedID: Int? = nil
@@ -157,6 +160,8 @@ struct SessionSectionFullScreen: View {
     /// its own navigation stack and a close button. `nil` when it is pushed
     /// onto the app's stack (`SessionGroupView`), which gives it Back.
     var onClose: (() -> Void)? = nil
+    /// The folded "Archived" row, opened.
+    @State private var archivedExpanded = false
 
     /// "N sessions total" eyebrow shown above the big title.
     private var totalLabel: LocalizedStringKey {
@@ -191,16 +196,18 @@ struct SessionSectionFullScreen: View {
                 .listRowBackground(Color.clear)
 
             ForEach(conversations) { conv in
-                SessionRow(
-                    conversation: conv,
-                    isSelected: conv.id == markedID,
-                    folderName: folderName(conv),
-                    onTap: { onOpen(conv.id) },
-                    onTogglePin: onTogglePin.map { toggle in { toggle(conv) } }
-                )
-                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
+                row(conv)
+            }
+            if !archived.isEmpty {
+                ArchivedSectionHeader(contents: .sessions, count: archived.count, expanded: $archivedExpanded)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                if archivedExpanded {
+                    ForEach(archived) { conv in
+                        row(conv)
+                    }
+                }
             }
         }
         .listStyle(.plain)
@@ -211,6 +218,19 @@ struct SessionSectionFullScreen: View {
         // Hidden bar background → the close button floats over a clean top
         // (App Store look) instead of sitting on a visible band above the title.
         .toolbarBackground(.hidden, for: .navigationBar)
+    }
+
+    private func row(_ conv: ConversationSummary) -> some View {
+        SessionRow(
+            conversation: conv,
+            isSelected: conv.id == markedID,
+            folderName: folderName(conv),
+            onTap: { onOpen(conv.id) },
+            onTogglePin: onTogglePin.map { toggle in { toggle(conv) } }
+        )
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
     }
 
     /// Big left-aligned group title with a small total-count eyebrow above it —
@@ -253,6 +273,7 @@ struct SessionGroupView: View {
             title: content.title,
             tint: content.tint,
             conversations: content.conversations,
+            archived: content.archived,
             folderName: { content.showFolder ? viewModel.folderNames[$0.folderId] : nil },
             markedID: markedID,
             onOpen: onOpen,
@@ -268,13 +289,20 @@ struct SessionGroupContent {
     let title: String
     let tint: Color
     private(set) var conversations: [ConversationSummary]
+    /// The group's sessions archived on their own, under a folded
+    /// "Archived" row at the bottom (a folder's and Other's; none for
+    /// Pinned or the archived sessions' own list).
+    private(set) var archived: [ConversationSummary] = []
     /// Rows from several folders name their folder.
     let showFolder: Bool
 
     @MainActor
     init(group: SessionGroup, viewModel: SessionListViewModel, hidden: Set<Int> = []) {
         self.init(unfiltered: group, viewModel: viewModel)
-        if !hidden.isEmpty { conversations = conversations.filter { !hidden.contains($0.id) } }
+        if !hidden.isEmpty {
+            conversations = conversations.filter { !hidden.contains($0.id) }
+            archived = archived.filter { !hidden.contains($0.id) }
+        }
     }
 
     @MainActor
@@ -291,11 +319,25 @@ struct SessionGroupContent {
             title = folderGroup?.folder.name ?? "Folder"
             tint = folderGroup.flatMap { Color(hexString: $0.folder.color) } ?? Theme.accent
             conversations = folderGroup?.conversations ?? []
+            let map = viewModel.childToParent
+            archived = viewModel.archivedSessions(searchText: "").filter {
+                FolderVisibility.mergedFolderId($0.folderId, childToParent: map) == id
+            }
             showFolder = false
         case .other:
             title = "Other"
             tint = Theme.textSecondary
             conversations = viewModel.ungrouped(searchText: "")
+            let map = viewModel.childToParent
+            let known = Set(viewModel.sortedFolders.map(\.id))
+            archived = viewModel.archivedSessions(searchText: "").filter {
+                !known.contains(FolderVisibility.mergedFolderId($0.folderId, childToParent: map))
+            }
+            showFolder = true
+        case .archived:
+            title = "Archived Sessions"
+            tint = Theme.textSecondary
+            conversations = viewModel.archivedSessions(searchText: "")
             showFolder = true
         }
     }

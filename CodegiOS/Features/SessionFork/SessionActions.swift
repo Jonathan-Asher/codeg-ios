@@ -232,6 +232,36 @@ final class SessionActions {
         }
     }
 
+    /// Archive or unarchive one session from its row. Shown at once in the
+    /// lists (archiving also clears its pin and takes it out of every space's
+    /// tabs, as the server does), put back with an alert if the server
+    /// refuses. A running session keeps running.
+    func setSessionArchived(_ summary: ConversationSummary, _ archived: Bool) {
+        guard let app, let client = app.selectedClient(), let server = app.selectedServerID else { return }
+        let id = summary.id
+        let list = app.spaces.existingListModel(server)
+        let listBefore = list?.setArchivedLocally(id, archived: archived)
+        app.activity.setArchivedLocally(id, archivedAt: archived ? (summary.archivedAt ?? Date()) : nil,
+                                        pinnedAt: archived ? .some(nil) : nil)
+        let tabsBefore = archived ? app.spaces.closeTabsLocally(of: id, server: server) : [:]
+        Task {
+            do {
+                try await client.setArchived(conversationId: id, archived: archived)
+                NotificationCenter.default.post(name: .conversationsDidChange, object: nil)
+                await app.activity.refresh(client: client)
+                if archived { await app.spaces.refresh(server) }
+            } catch {
+                if let listBefore {
+                    list?.restoreArchive(id, archivedAt: listBefore.archivedAt, pinnedAt: listBefore.pinnedAt)
+                }
+                app.activity.setArchivedLocally(id, archivedAt: summary.archivedAt, pinnedAt: .some(summary.pinnedAt))
+                app.spaces.restoreTabs(tabsBefore, server: server)
+                alert = SessionActionAlert(title: String(localized: "Couldn’t Change the Archive"),
+                                           message: Self.describe(error))
+            }
+        }
+    }
+
     /// Mark or unmark a session critical from its row. Shown at once on the
     /// row, put back with an alert if the server refuses it.
     func toggleCritical(_ summary: ConversationSummary) {

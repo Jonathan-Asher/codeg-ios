@@ -202,6 +202,14 @@ struct ConversationSummary: Codable, Identifiable, Hashable, Sendable {
     /// server confirms. Note: pinning does NOT bump `updatedAt` server-side — the
     /// "Pinned" group sorts by this timestamp instead.
     var pinnedAt: Date? = nil
+    /// When the user archived this one session (server `archived_at`), or nil.
+    /// Archived sessions leave the normal lists for a folded "Archived" row;
+    /// search and links still open them. A `var` so an archive shows at once.
+    var archivedAt: Date? = nil
+    /// Whether the server sent `archived_at` at all (it always does, even as
+    /// null, once it can archive a single session): an older server leaves
+    /// this false, and the phone offers no Archive Session.
+    var archiveReported: Bool = false
 
     // MARK: Fork fields (codeg `fork/solution-plan`)
 
@@ -269,7 +277,7 @@ struct ConversationSummary: Codable, Identifiable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, folderId, title, agentType, status, model, gitBranch, externalId
-        case messageCount, createdAt, updatedAt, pinnedAt, lastViewedAt
+        case messageCount, createdAt, updatedAt, pinnedAt, archivedAt, lastViewedAt
         case turnState, critical, criticalStall, parentId, limitPause, limitAutoContinue, limitReason
         case background, talkMode
         case workingDir, kind
@@ -289,6 +297,8 @@ struct ConversationSummary: Codable, Identifiable, Hashable, Sendable {
         createdAt = try c.decode(Date.self, forKey: .createdAt)
         updatedAt = try c.decode(Date.self, forKey: .updatedAt)
         pinnedAt = try c.decodeIfPresent(Date.self, forKey: .pinnedAt)
+        archiveReported = c.contains(.archivedAt)
+        archivedAt = (try? c.decodeIfPresent(Date.self, forKey: .archivedAt)) ?? nil
         // The fork fields are all lenient: an unknown value or shape must never
         // fail the whole conversation list.
         turnStateReported = c.contains(.turnState)
@@ -330,6 +340,12 @@ struct ConversationSummary: Codable, Identifiable, Hashable, Sendable {
         try c.encode(createdAt, forKey: .createdAt)
         try c.encode(updatedAt, forKey: .updatedAt)
         try c.encodeIfPresent(pinnedAt, forKey: .pinnedAt)
+        if let archivedAt {
+            try c.encode(archivedAt, forKey: .archivedAt)
+        } else if archiveReported {
+            // Keep "the server can archive sessions" in the saved copy.
+            try c.encodeNil(forKey: .archivedAt)
+        }
         if let turnState {
             try c.encode(turnState, forKey: .turnState)
         } else if turnStateReported {
@@ -364,6 +380,9 @@ struct ConversationSummary: Codable, Identifiable, Hashable, Sendable {
     var displayTitle: String { trimmedTitle ?? "Untitled session" }
 
     var isPinned: Bool { pinnedAt != nil }
+
+    /// Archived on its own (``archivedAt``); not about its folder's archive.
+    var isArchived: Bool { archivedAt != nil }
 
     /// The folder to connect an agent session of this conversation in: the
     /// server's `working_dir`, else `folderPath`, its folder's path (a server

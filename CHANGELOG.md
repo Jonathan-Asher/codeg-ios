@@ -12,6 +12,35 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Added
 
+- Spaces on the iPhone (1.4.17, 2026-12-13), the same named, colored tab
+  sets as codeg's desktop, kept in step both ways. The Chats tab now shows
+  one space at a time: swipe left or right to go to the next one, the page
+  following your finger and its color blending into the next space's. Every
+  saved server's spaces sit side by side in one row, each labelled with its
+  server. A space lists the sessions open as tabs in it, in the desktop's
+  tab order with pinned tabs first, with their live status. The Default
+  space also lists every session open in no space, grouped by folder as
+  before. Tap the space's name for the list of all spaces, with what's
+  working and what waits for you in each: add a space (name, emoji, one of
+  the desktop's colors or your own, and how strongly it tints), rename,
+  recolor, reorder or delete one, and manage servers. The dots under the
+  name go straight to a space, and a dot carries a mark when a session
+  there waits for you. Long-press a session to move it to another space,
+  add it to one, or remove it from its space (which closes its tab on the
+  computer too). A task started from a space joins it. Opening a session
+  on the phone doesn't change the desktop's tabs. The spaces show at once
+  from the last copy, also offline, and a server whose codeg has no spaces
+  shows its sessions as one list as before. On iPad the sidebar lists the
+  spaces.
+- Archive a single session (1.4.17, 2026-12-13). Long-press a session, or
+  open its ⋯ menu, and choose Archive Session: it leaves the lists for a
+  folded "Archived" row at the bottom (on the Default space and in a
+  folder's full list), its tabs close in every space and its pin is
+  removed, as on the desktop. Search and links still open it, marked
+  Archived, and Unarchive Session brings it back. A session that is still
+  running keeps running, and still tells you when it needs you. Offered
+  once your codeg server can archive a single session.
+
 - Search every server at once (1.4.16, 2026-12-10). With two or more codeg servers saved, the
   Search tab looks for sessions and messages on all of them, and each
   result says which server it is on. Results are sorted by how recent or

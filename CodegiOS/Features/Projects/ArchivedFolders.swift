@@ -6,6 +6,14 @@ import SwiftUI
 /// sidebar's Archived section, so archived folders stay out of the way until
 /// asked for.
 struct ArchivedSectionHeader: View {
+    /// What the heading folds away.
+    enum Contents {
+        case folders
+        case sessions
+    }
+
+    var title: LocalizedStringKey = "Archived"
+    var contents: Contents = .folders
     let count: Int
     @Binding var expanded: Bool
 
@@ -15,7 +23,7 @@ struct ArchivedSectionHeader: View {
         } label: {
             HStack(spacing: 11) {
                 SectionBadgeIcon(systemImage: "archivebox", tint: Theme.textSecondary)
-                Text("Archived")
+                Text(title)
                     .font(.headline)
                     .foregroundStyle(Theme.textPrimary)
                 Spacer(minLength: 8)
@@ -34,7 +42,16 @@ struct ArchivedSectionHeader: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
         .accessibilityValue(expanded ? Text("Expanded") : Text("Collapsed"))
-        .accessibilityHint(expanded ? Text("Hides the archived folders") : Text("Shows the archived folders"))
+        .accessibilityHint(hint)
+    }
+
+    private var hint: Text {
+        switch (contents, expanded) {
+        case (.folders, true): return Text("Hides the archived folders")
+        case (.folders, false): return Text("Shows the archived folders")
+        case (.sessions, true): return Text("Hides the archived sessions")
+        case (.sessions, false): return Text("Shows the archived sessions")
+        }
     }
 }
 

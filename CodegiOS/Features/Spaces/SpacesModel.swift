@@ -756,11 +756,34 @@ final class SpacesModel {
     }
 
     private func restore(_ tabs: [Int: SpaceTabsSnapshot], server: UUID) {
+        restoreTabs(tabs, server: server)
+    }
+
+    /// Put back tab sets as they were (a change the server refused).
+    func restoreTabs(_ tabs: [Int: SpaceTabsSnapshot], server: UUID) {
+        guard !tabs.isEmpty else { return }
         var state = self.state(server)
         for (id, snapshot) in tabs where state.spaces.contains(where: { $0.id == id }) {
             state.tabs[id] = snapshot
         }
         states[server] = state
+    }
+
+    /// Take a session out of every space's tabs on the phone at once, as the
+    /// server does when it's archived. Returns the sets it changed, as they
+    /// were, for ``restoreTabs(_:server:)``.
+    @discardableResult
+    func closeTabsLocally(of conversationID: Int, server: UUID) -> [Int: SpaceTabsSnapshot] {
+        var state = self.state(server)
+        var before: [Int: SpaceTabsSnapshot] = [:]
+        for (id, snapshot) in state.tabs {
+            guard let kept = SpaceTabEdits.removing(conversationID, from: snapshot.tabs) else { continue }
+            before[id] = snapshot
+            state.tabs[id] = SpaceTabsSnapshot(version: snapshot.version, tabs: kept)
+        }
+        guard !before.isEmpty else { return [:] }
+        states[server] = state
+        return before
     }
 
     // MARK: - New sessions

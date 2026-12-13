@@ -227,6 +227,13 @@ struct UpdateConversationPinnedBody: Encodable, Sendable {
     let pinned: Bool
 }
 
+/// Body for `update_conversation_archived` — archives (`true`) or unarchives
+/// (`false`) one session.
+struct UpdateConversationArchivedBody: Encodable, Sendable {
+    let conversationId: Int
+    let archived: Bool
+}
+
 /// Body for `set_folder_archived` — archives or unarchives one folder. The
 /// response is the updated folder.
 struct SetFolderArchivedBody: Encodable, Sendable {

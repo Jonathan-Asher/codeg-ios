@@ -191,6 +191,15 @@ struct CodegClient: Sendable {
                            body: UpdateConversationPinnedBody(conversationId: conversationId, pinned: pinned))
     }
 
+    /// Archive or unarchive one session (server `update_conversation_archived`,
+    /// codeg `feat/session-archive`). Archiving also clears its pin and closes
+    /// its tabs in every space; unarchiving reopens nothing. The response is
+    /// `null`, and the row comes back through the conversation upsert event.
+    func setArchived(conversationId: Int, archived: Bool) async throws {
+        _ = try await send("update_conversation_archived",
+                           body: UpdateConversationArchivedBody(conversationId: conversationId, archived: archived))
+    }
+
     /// Rename a conversation (server `update_conversation_title`). Response is `null`.
     func renameConversation(conversationId: Int, title: String) async throws {
         _ = try await send("update_conversation_title",

@@ -5037,12 +5037,43 @@ final class SessionDetailViewModel {
         userToggleTick &+= 1
         let next = !isPinned
         let previous = summary?.pinnedAt
+        let previousArchive = summary?.archivedAt
         summary?.pinnedAt = next ? (previous ?? Date()) : nil
+        // Pinning an archived session takes it out of the archive, as the
+        // server does.
+        if next { summary?.archivedAt = nil }
         do {
             try await client.setPinned(conversationId: id, pinned: next)
             notifyConversationsChanged()
         } catch {
             summary?.pinnedAt = previous
+            summary?.archivedAt = previousArchive
+            notice = Self.describe(error)
+        }
+    }
+
+    /// Archived on its own (``ConversationSummary/archivedAt``).
+    var isArchived: Bool { summary?.isArchived ?? false }
+
+    /// Whether the server archives single sessions (it sent `archived_at`).
+    var archiveSupported: Bool { summary?.archiveReported ?? false }
+
+    /// Archive or unarchive this session. Optimistically flips `archivedAt`
+    /// (archiving also clears the pin, as the server does), reverting on
+    /// failure. The session stays open and keeps running.
+    func setArchived(_ archived: Bool) async {
+        guard let id = conversationID else { return }
+        userToggleTick &+= 1
+        let previous = summary?.archivedAt
+        let previousPin = summary?.pinnedAt
+        summary?.archivedAt = archived ? (previous ?? Date()) : nil
+        if archived { summary?.pinnedAt = nil }
+        do {
+            try await client.setArchived(conversationId: id, archived: archived)
+            notifyConversationsChanged()
+        } catch {
+            summary?.archivedAt = previous
+            summary?.pinnedAt = previousPin
             notice = Self.describe(error)
         }
     }

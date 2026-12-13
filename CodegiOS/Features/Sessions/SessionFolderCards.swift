@@ -2,9 +2,10 @@ import SwiftUI
 
 /// A server's sessions grouped by folder, as the Chats list showed them
 /// before spaces: a "Pinned" card on top, one card per folder, an "Other"
-/// catch-all, then the archived folders' cards under a closed "Archived"
-/// heading. Each card previews its rows, which open their session; its
-/// header (or "Show all") opens the group's full list.
+/// catch-all, then the sessions archived on their own and the archived
+/// folders' cards, each under a closed "Archived" heading. Each card
+/// previews its rows, which open their session; its header (or "Show all")
+/// opens the group's full list.
 ///
 /// The Default space page shows it for the sessions no space holds
 /// (`hidden`: the ones a space holds), and a server without spaces shows it
@@ -33,6 +34,8 @@ struct SessionFolderCards: View {
 
     /// The archived folders' cards; closed until asked for.
     @AppStorage("codeg.chats.archivedExpanded") private var archivedExpanded = false
+    /// The sessions archived on their own; closed until asked for.
+    @AppStorage("codeg.chats.archivedSessionsExpanded") private var archivedSessionsExpanded = false
 
     /// Whether there's anything to show.
     static func isEmpty(_ viewModel: SessionListViewModel, hidden: Set<Int>) -> Bool {
@@ -41,6 +44,7 @@ struct SessionFolderCards: View {
             && !viewModel.ungrouped(searchText: "").contains(where: keep)
             && !(viewModel.folderGroups(searchText: "") + viewModel.folderGroups(searchText: "", archived: true))
                 .contains { $0.conversations.contains(where: keep) }
+            && !viewModel.archivedSessions(searchText: "").contains(where: keep)
     }
 
     var body: some View {
@@ -53,6 +57,9 @@ struct SessionFolderCards: View {
             .map { FolderCard(folder: $0.folder, conversations: $0.conversations.filter(keep)) }
             .filter { !$0.conversations.isEmpty }
         let orphans = viewModel.ungrouped(searchText: "").filter(keep)
+        let archivedSessions = viewModel.archivedSessions(searchText: "").filter(keep)
+        // One "Archived" row each; named apart when both show.
+        let both = !archived.isEmpty && !archivedSessions.isEmpty
 
         if !pinned.isEmpty {
             card(.pinned, title: "Pinned", tint: Theme.accent, conversations: pinned, showFolder: true)
@@ -65,8 +72,18 @@ struct SessionFolderCards: View {
         if !orphans.isEmpty {
             card(.other, title: "Other", tint: Theme.textSecondary, conversations: orphans, showFolder: true)
         }
+        if !archivedSessions.isEmpty {
+            ArchivedSectionHeader(title: both ? "Archived Sessions" : "Archived", contents: .sessions,
+                                  count: archivedSessions.count, expanded: $archivedSessionsExpanded)
+                .padding(.horizontal, Theme.Layout.screenHMargin)
+            if archivedSessionsExpanded {
+                card(.archived, title: "Archived Sessions", tint: Theme.textSecondary,
+                     conversations: archivedSessions, showFolder: true)
+            }
+        }
         if !archived.isEmpty {
-            ArchivedSectionHeader(count: archived.count, expanded: $archivedExpanded)
+            ArchivedSectionHeader(title: both ? "Archived Folders" : "Archived",
+                                  count: archived.count, expanded: $archivedExpanded)
                 .padding(.horizontal, Theme.Layout.screenHMargin)
             if archivedExpanded {
                 ForEach(archived) { group in
@@ -125,6 +142,7 @@ struct SessionFilterResults: View {
             + (viewModel.folderGroups(searchText: query) + viewModel.folderGroups(searchText: query, archived: true))
                 .flatMap(\.conversations)
             + viewModel.ungrouped(searchText: query)
+            + viewModel.archivedSessions(searchText: query)
         LazyVStack(spacing: 8) {
             if let openMessageSearch, MessageSearch.canSearchMessages(query) {
                 SearchMessagesRow(query: query) { openMessageSearch(query) }

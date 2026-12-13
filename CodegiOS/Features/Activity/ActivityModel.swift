@@ -76,13 +76,14 @@ final class ActivityModel {
 
     /// Non-running sessions touched or opened in the last 24 hours, most
     /// recent first (``ConversationSummary/recency``).
-    /// Sessions of archived folders are left out (see ``FolderArchive``); a
-    /// running one still shows in ``running``.
+    /// Sessions of archived folders, and sessions archived on their own, are
+    /// left out (see ``FolderArchive``); a running one still shows in
+    /// ``running``.
     var recent: [ConversationSummary] {
         let cutoff = Self.recentCutoff()
         let archived = archivedFolderIDs
         return conversations.filter {
-            !$0.isRunningForLists && $0.recency >= cutoff && !archived.contains($0.folderId)
+            !$0.isRunningForLists && $0.recency >= cutoff && !archived.contains($0.folderId) && !$0.isArchived
         }
         .sorted { $0.recency > $1.recency }
     }
@@ -94,7 +95,7 @@ final class ActivityModel {
         let cutoff = Self.recentCutoff()
         let archived = archivedFolderIDs
         return conversations.filter {
-            !$0.isRunningForLists && $0.recency < cutoff && !archived.contains($0.folderId)
+            !$0.isRunningForLists && $0.recency < cutoff && !archived.contains($0.folderId) && !$0.isArchived
         }
         .sorted { $0.recency > $1.recency }
     }
@@ -256,6 +257,14 @@ final class ActivityModel {
     func setCriticalLocally(_ conversationID: Int, _ critical: Bool) {
         guard let index = conversations.firstIndex(where: { $0.id == conversationID }) else { return }
         conversations[index].critical = critical
+    }
+
+    /// Show a session archived on its own (or not) at once; archiving clears
+    /// its pin, as the server does. `pinnedAt` puts a pin back.
+    func setArchivedLocally(_ conversationID: Int, archivedAt: Date?, pinnedAt: Date??) {
+        guard let index = conversations.firstIndex(where: { $0.id == conversationID }) else { return }
+        conversations[index].archivedAt = archivedAt
+        if let pinnedAt { conversations[index].pinnedAt = pinnedAt }
     }
 
     func refresh(client: CodegClient?) async {
