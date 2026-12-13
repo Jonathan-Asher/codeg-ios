@@ -249,6 +249,52 @@ final class SpacesScreenshotTests: XCTestCase {
         }
     }
 
+    /// The page remembered on this device is the one the pager opens on
+    /// (not the first page on its way there), and a dot (or the space list)
+    /// scrolls to a page far away, on another server, and selects it.
+    func testThePagerOpensOnTheRememberedPageAndJumpsToAFarOne() throws {
+        let defaultKey = SpacePageKey(server: boxID, space: 1)
+        let webAgents = SpacePageKey(server: macID, space: 2)
+        XCTAssertEqual(app.spaces.pages.firstIndex { $0.key == defaultKey }, 5)
+        XCTAssertEqual(app.spaces.pages.firstIndex { $0.key == webAgents }, 7)
+        app.spaces.settle(on: defaultKey)
+        try Self.hosted({ home() }) { window in
+            let pager = try XCTUnwrap(Self.pagerScrollView(in: window), "no pager")
+            XCTAssertEqual(pager.contentOffset.x / pager.bounds.width, 5, accuracy: 0.02, "opens on Default")
+            XCTAssertEqual(self.app.spaces.currentKey, defaultKey, "and stays remembered")
+
+            self.app.spaces.show(webAgents)
+            Self.settle(1.4)
+            XCTAssertEqual(pager.contentOffset.x / pager.bounds.width, 7, accuracy: 0.02, "the dot's page")
+            XCTAssertEqual(self.app.selectedServerID, self.macID, "its server is selected")
+            XCTAssertEqual(self.app.spaces.currentKey, webAgents)
+        }
+    }
+
+    /// Host `content` in a window as the screenshots do, let it settle, run
+    /// `body`, then take the window down.
+    static func hosted<Content: View>(_ content: () -> Content, _ body: (UIWindow) throws -> Void) throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = scene.screen.bounds
+        window.windowLevel = .alert + 1
+        window.rootViewController = UIHostingController(rootView: content())
+        window.isHidden = false
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+        settle(1.6)
+        try body(window)
+    }
+
+    static func settle(_ seconds: TimeInterval) {
+        let until = Date().addingTimeInterval(seconds)
+        while Date() < until {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+    }
+
     func testRenderSpaceList() throws {
         app.spaces.settle(on: SpacePageKey(server: boxID, space: 5))
         app.spaces.listPresented = true

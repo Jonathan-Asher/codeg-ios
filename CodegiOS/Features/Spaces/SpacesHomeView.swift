@@ -21,6 +21,9 @@ struct SpacesHomeView: View {
     var showsFilter = false
 
     @State private var position: SpacePageKey?
+    /// A page to scroll to that the finger didn't choose, for the scroll
+    /// view's reader (with a counter, so the same page asked twice scrolls).
+    @State private var placement: Placement?
     @State private var pager = SpacePagerState()
     @State private var tracker = SpaceSwipeTracker()
     @State private var searchText = ""
@@ -157,9 +160,46 @@ struct SpacesHomeView: View {
             withTransaction(transaction) { position = key }
             pager.place(at: index)
         }
+        placement = Placement(key: key, animated: animated, serial: (placement?.serial ?? 0) + 1)
+    }
+
+    struct Placement: Equatable {
+        let key: SpacePageKey
+        let animated: Bool
+        let serial: Int
+    }
+
+    /// Scroll the pager to `key` through its reader: what a dot, the space
+    /// list, a server picked elsewhere and the page remembered at launch
+    /// use. (The scroll position binding alone left the pager on its first
+    /// page when it was set before the first layout.)
+    private func scroll(_ proxy: ScrollViewProxy, to key: SpacePageKey, animated: Bool) {
+        if animated {
+            withAnimation(.smooth(duration: 0.38)) { proxy.scrollTo(key, anchor: .leading) }
+        } else {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { proxy.scrollTo(key, anchor: .leading) }
+        }
     }
 
     private func pagerView(_ pages: [SpacePage]) -> some View {
+        ScrollViewReader { proxy in
+            pagerScroll(pages)
+                .onAppear {
+                    guard let key = spaces.shownKey else { return }
+                    scroll(proxy, to: key, animated: false)
+                    // Once more after the first layout pass has sized the pages.
+                    DispatchQueue.main.async { scroll(proxy, to: key, animated: false) }
+                }
+                .onChange(of: placement) { _, placement in
+                    guard let placement else { return }
+                    scroll(proxy, to: placement.key, animated: placement.animated)
+                }
+        }
+    }
+
+    private func pagerScroll(_ pages: [SpacePage]) -> some View {
         ScrollView(.horizontal) {
             // Every page is made up front (not lazily), so the neighbours of
             // the page shown are already laid out when a swipe reveals them.
@@ -195,6 +235,13 @@ struct SpacesHomeView: View {
                 }
             case .idle:
                 tracker.ended()
+                // Where the scroll actually rests (not the last frame's
+                // reading, which may predate a jump).
+                let geometry = context.geometry
+                let width = Double(geometry.containerSize.width)
+                guard width > 0 else { return }
+                let offset = Double(geometry.contentOffset.x + geometry.contentInsets.leading)
+                pager.update(offset: offset, width: width)
                 settle(pages)
             default:
                 break
