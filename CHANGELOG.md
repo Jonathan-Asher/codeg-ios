@@ -53,6 +53,25 @@ the text as the git tag message and the GitHub Release notes.
   running keeps running, and still tells you when it needs you. Offered
   once your codeg server can archive a single session.
 
+- Speech mode: hear a session's replies as they arrive (1.4.17, 2026-12-13).
+  A speaker button in each session's navigation bar, beside Talk, turns it
+  on for that session; it is off by default and remembered for the session
+  on this iPhone. While it is on, every new reply in the session on screen
+  is read aloud while it streams, a sentence at a time, with read aloud's
+  voice (the on-device Hebrew and English voice once downloaded, the
+  iPhone's own voice until then). Code blocks, diffs, lists of files, tool
+  calls and their output, sub-agents and Markdown symbols are left out, and
+  a reply that goes on after a tool call goes on in the same queue. The
+  history the session opens with, and replies that finished before it was
+  switched on, are not read. With the screen locked or the app in the
+  background it keeps reading while a reply is on its way, and lets the
+  app sleep once the reply ended and was read. The Lock Screen shows the
+  session with pause, play, next sentence, the sentence again and stop;
+  calls and other apps' audio pause it and it goes on when they end;
+  headphones taken out pause it. The speech stops at once when you switch
+  it off, leave the session, send a message (its reply is read), stop the
+  turn, or start Talk, dictation, read aloud or a clip. If the voice or the
+  audio fails, a one-line notice says so once and the session carries on.
 - Search every server at once (1.4.16, 2026-12-10). With two or more codeg servers saved, the
   Search tab looks for sessions and messages on all of them, and each
   result says which server it is on. Results are sorted by how recent or

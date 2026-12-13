@@ -220,6 +220,7 @@ struct IncrementalSpeechText: Sendable {
         text = text.replacingOccurrences(of: SpeechText.taskBoxPattern, with: "", options: .regularExpression)
         if isListItem {
             units += flush()
+            if options.skipFileLists, SpeechText.isFileListItem(text) { return units }
             addProse(text)
             units += flush()
         } else {

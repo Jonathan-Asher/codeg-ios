@@ -1,5 +1,17 @@
 import Foundation
 
+/// Where ``SentenceSpeaker`` plays: Talk's engine (``TalkAudioIO``), or
+/// speech mode's player in the app.
+@MainActor
+protocol SpeechAudioOutput: AnyObject {
+    /// Queue mono speech samples at `sampleRate`. `onPlayed` runs on the main
+    /// thread once they have been heard to the end; never for audio cut off
+    /// by ``stopSpeech()``, nor when nothing plays (then they are dropped).
+    func schedule(_ samples: [Float], sampleRate: Double, onPlayed: @escaping @Sendable () -> Void)
+    /// Stop the speech now and drop what is queued.
+    func stopSpeech()
+}
+
 /// Speaks units one after another on Talk's audio: synthesizes ahead (up to
 /// ``lookAheadUnits`` sentences after the one playing, or
 /// ``lookAheadSeconds`` of queued audio), queues each chunk as it comes so
@@ -12,6 +24,9 @@ import Foundation
 ///   ``stop()`` drops everything now.
 /// - After the audio engine was rebuilt (a route change drops what was
 ///   queued), ``respeak()`` says the current unit again from its start.
+/// - ``skipCurrent()`` drops the unit playing and goes on with the next;
+///   ``restartCurrent()`` says it again from its start (speech mode's Lock
+///   Screen next and previous track).
 @MainActor
 final class SentenceSpeaker {
     private struct Item {
@@ -41,7 +56,7 @@ final class SentenceSpeaker {
     /// A unit couldn't be synthesized.
     var onFailure: ((SpeechUnit, Error) -> Void)?
 
-    private let audio: TalkAudioIO
+    private let audio: SpeechAudioOutput
     private let synthesizer: Synthesizer
     private let clock: TalkClock
     private var items: [Item] = []
@@ -56,7 +71,7 @@ final class SentenceSpeaker {
     /// The RMS of the unit playing, for the orb (0 when quiet).
     private(set) var level: Float = 0
 
-    init(audio: TalkAudioIO, synthesizer: Synthesizer, clock: TalkClock) {
+    init(audio: SpeechAudioOutput, synthesizer: Synthesizer, clock: TalkClock) {
         self.audio = audio
         self.synthesizer = synthesizer
         self.clock = clock
@@ -109,6 +124,34 @@ final class SentenceSpeaker {
         }
         stopAfterFirst = true
         wakeWaiters()
+    }
+
+    /// Drop the unit playing (or about to) and go on with the next one.
+    func skipCurrent() {
+        guard !items.isEmpty else { return }
+        audio.stopSpeech()
+        items.removeFirst()
+        stopAfterFirst = false
+        // Units that came to nothing are passed over.
+        while let first = items.first, first.synthesized, first.chunks.isEmpty { items.removeFirst() }
+        guard !items.isEmpty else {
+            generation &+= 1
+            synthesizing = false
+            outstanding = 0
+            queuedSeconds = 0
+            level = 0
+            wakeWaiters()
+            onFinished?()
+            return
+        }
+        respeak()
+    }
+
+    /// Say the unit playing again from its start, then the rest.
+    func restartCurrent() {
+        guard !items.isEmpty else { return }
+        audio.stopSpeech()
+        respeak()
     }
 
     /// The audio engine was rebuilt and dropped what was queued: say the

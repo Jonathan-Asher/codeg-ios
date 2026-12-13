@@ -60,6 +60,7 @@ final class TalkIncrementalSpeechTextTests: XCTestCase {
             o.skipTables = false
             return o
         }()),
+        ("speech mode", .speechMode),
     ]
 
     // MARK: - Helpers

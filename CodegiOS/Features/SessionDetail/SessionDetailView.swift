@@ -73,6 +73,7 @@ struct SessionDetailView: View {
     var body: some View {
         screen
             .modifier(TalkSessionSheets(conversationID: model.conversationID, stats: model.sessionStats))
+            .modifier(SpeechModeSessionBinding(model: model, serverID: server.id))
             .alert("Camera Control to talk", isPresented: $showCameraTalkIntro) {
                 Button("Turn On") { Task { await enableCameraTalk() } }
                 Button("Cancel", role: .cancel) { }
@@ -105,6 +106,10 @@ struct SessionDetailView: View {
             if case .loaded = model.phase, model.conversationID != nil, !model.isReadOnly {
                 ToolbarItem(placement: .topBarTrailing) {
                     TalkToolbarButton(isActive: talkCenter.isActive(model.conversationID), action: startTalk)
+                }
+                // Speech mode: this session's replies read aloud as they stream.
+                ToolbarItem(placement: .topBarTrailing) {
+                    SpeechModeToolbarButton(model: model, serverID: server.id)
                 }
             }
             // Walkie-talkie: hold the Camera Control to talk to this agent.
