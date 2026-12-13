@@ -254,22 +254,23 @@ enum SpeechText {
         static let talk = MarkdownOptions(skipTables: true, screenCue: .standard, talkLinks: true,
                                           shortenPaths: true, dropHexRuns: true, cleanHebrew: true)
 
-        /// Speech mode: Read Aloud's rules (code only when Settings › Voice
-        /// reads it, tables read), with Talk's way of saying links, paths
-        /// and ids, and lists of files skipped.
-        static func speechMode(includeCode: Bool) -> MarkdownOptions {
-            MarkdownOptions(includeCode: includeCode, talkLinks: true, shortenPaths: true, dropHexRuns: true,
-                            cleanHebrew: true, skipFileLists: true)
-        }
+        /// Speech mode: Read Aloud's rules without the code (code blocks and
+        /// diffs are skipped whatever Settings › Voice says, tables are
+        /// read), with Talk's way of saying links, paths and ids, and lists
+        /// of files skipped. Nothing stands in for what is skipped.
+        static let speechMode = MarkdownOptions(talkLinks: true, shortenPaths: true, dropHexRuns: true,
+                                                cleanHebrew: true, skipFileLists: true)
     }
 
     // MARK: - Lists of files
 
     /// A list item (its marker already gone) that only names files: one or
     /// more paths, each maybe in backticks, bold or a link to the file, maybe
-    /// with a line number, separated by commas or spaces. A path has a slash
-    /// (`src/app.ts`, `~/Work/`); a bare file name (`README.md`) counts only
-    /// in backticks or as a link, so "Node.js" in a list of tools is read.
+    /// with a line number, separated by commas or spaces. In backticks or as
+    /// a link, any path or file name counts (`src/components`, `README.md`);
+    /// bare, a path counts when it starts at a root (`~/`, `./`, `/`), ends
+    /// with a slash or names a file with an extension (`src/app.ts`), so
+    /// "Node.js", "and/or" or "1/2" in a list are read.
     static func isFileListItem(_ text: String) -> Bool {
         // A link to a file (no scheme) stands for its text, as code.
         var s = text.replacingOccurrences(of: #"\[([^\]\s]+)\]\((?![A-Za-z][A-Za-z0-9+.-]*://)[^)\s]*\)"#,
@@ -289,13 +290,19 @@ enum SpeechText {
         token = token.replacingOccurrences(of: #"(:\d+(-\d+)?|#L\d+(-L?\d+)?)$"#, with: "",
                                            options: .regularExpression)
         guard !token.isEmpty else { return false }
+        let fileName = #"[A-Za-z0-9_@+\-][A-Za-z0-9_@+.\-]*\.[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*"#
         if token.range(of: #"^(~|\.{1,2})?/?([A-Za-z0-9_@+.\-]+/)+[A-Za-z0-9_@+.\-]*$"#,
                        options: .regularExpression) != nil {
             // A slash, but not a date or a fraction ("1/2", "2026/12/12").
-            return token.contains(where: \.isLetter)
+            guard token.contains(where: \.isLetter) else { return false }
+            if quoted || token.hasPrefix("~") || token.hasPrefix("/") || token.hasPrefix(".") || token.hasSuffix("/") {
+                return true
+            }
+            // Bare: the last part names a file ("src/app.ts", not "and/or").
+            let last = token.split(separator: "/").last.map(String.init) ?? ""
+            return last.range(of: "^" + fileName + "$", options: .regularExpression) != nil
         }
-        return quoted && token.range(of: #"^[A-Za-z0-9_@+\-][A-Za-z0-9_@+.\-]*\.[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*$"#,
-                                     options: .regularExpression) != nil
+        return quoted && token.range(of: "^" + fileName + "$", options: .regularExpression) != nil
     }
 
     /// The cue that stands in for what is only on the screen. It is said in

@@ -1,9 +1,14 @@
 import Foundation
 
+// Speech mode's pure logic: what of the session on screen is read, when a
+// turn is read from its start, what the person sending does, when the audio
+// is held, and which sessions have it on. Foundation and Talk/Core only, so
+// the Talk harness can run its tests on macOS.
+
 /// What speech mode reads of the session on screen: the live turn's
 /// main-thread text as it streams, and the turns background work adds, each
 /// past its own cursor so nothing is said twice. Talk's ``TalkFeed`` without
-/// its cues, read with ``SpeechText/MarkdownOptions/speechMode(includeCode:)``.
+/// its cues, read with ``SpeechText/MarkdownOptions/speechMode``.
 ///
 /// - Sentences are read as soon as they are complete
 ///   (``IncrementalSpeechText``): code blocks, lists of files and Markdown
@@ -17,6 +22,10 @@ import Foundation
 /// - A new turn stops what was being read of the one before.
 /// - A cancelled turn stops at once; any other end says its last sentence, as
 ///   does the turn being held only for background work.
+/// - ``muteLive()``: the rest of the live turn isn't read (the person queued
+///   a message, or stopped the reply on the Lock Screen). ``skipLive()``:
+///   what is there is taken as heard and reading goes on with what comes
+///   next (a message went into the turn).
 /// - After a reconnect the text may be rebuilt: reading resumes at the longer
 ///   of the common prefix and the cursor.
 struct SpeechModeFeed: Sendable {
@@ -33,25 +42,15 @@ struct SpeechModeFeed: Sendable {
     private var live: Cursor?
     private var background: [String: Cursor] = [:]
 
-    init(options: SpeechText.MarkdownOptions) {
+    init(options: SpeechText.MarkdownOptions = .speechMode) {
         self.options = options
     }
 
     /// The live turn being followed.
     var liveTurnID: String? { live?.reply }
 
-    /// The session as it is when speech mode starts following it: the live
-    /// turn's text (a finished reply, or one half written) is taken as heard.
-    mutating func start(liveTurnID: String?, liveText: String) {
-        background = [:]
-        guard let liveTurnID else {
-            live = nil
-            return
-        }
-        var cursor = Cursor(reply: liveTurnID, options: options)
-        cursor.takeAsHeard(liveText)
-        live = cursor
-    }
+    /// The rest of the live turn is left unread.
+    var liveIsMuted: Bool { live?.muted ?? false }
 
     /// The live turn's text so far (its main-thread runs joined, "\n\n"
     /// where a tool ran). `fromStart` decides how a turn not seen before is
@@ -97,6 +96,21 @@ struct SpeechModeFeed: Sendable {
         return units
     }
 
+    /// The rest of the live turn isn't read: text that comes is followed
+    /// (so ``skipLive()`` can go on after it) but not said.
+    mutating func muteLive() {
+        live?.muted = true
+    }
+
+    /// What the live turn holds now is taken as heard, the sentence in
+    /// progress too, and reading goes on with what comes next (unmuted).
+    mutating func skipLive() {
+        guard var cursor = live else { return }
+        cursor.muted = false
+        cursor.skipSentenceInProgress()
+        live = cursor
+    }
+
     /// Turns the agent wrote outside a turn, upserted by id (a growing one
     /// comes again, whole). One first seen that was written before `cutoff`
     /// is taken as heard; the rest are read as they grow.
@@ -130,6 +144,9 @@ struct SpeechModeFeed: Sendable {
         /// How much of it was read.
         var cursor = 0
         var finished = false
+        /// Followed, not said: the reader still reads what comes (so it
+        /// knows whether a code block is open), its sentences are dropped.
+        var muted = false
 
         init(reply: String, options: SpeechText.MarkdownOptions) {
             self.reply = reply
@@ -148,7 +165,8 @@ struct SpeechModeFeed: Sendable {
             finished = false
             var piece = String.UnicodeScalarView()
             piece.append(contentsOf: scalars[from...])
-            return reader.append(String(piece))
+            let units = reader.append(String(piece))
+            return muted ? [] : units
         }
 
         /// What is there is taken as already heard, with the sentence in
@@ -160,10 +178,16 @@ struct SpeechModeFeed: Sendable {
             reader.skipCurrentSentence()
         }
 
+        /// The sentence in progress (begun before) is dropped.
+        mutating func skipSentenceInProgress() {
+            reader.skipCurrentSentence()
+        }
+
         mutating func finish() -> [SpeechUnit] {
             guard !finished else { return [] }
             finished = true
-            return reader.finish()
+            let units = reader.finish()
+            return muted ? [] : units
         }
 
         /// End without saying the sentence in progress.
@@ -177,49 +201,96 @@ struct SpeechModeFeed: Sendable {
 }
 
 /// Whether a turn speech mode sees start began while the person watched the
-/// session (read from its start) or before (taken as heard): armed once the
-/// screen showed the session loaded, current with the server and idle, or
-/// once a turn it followed ended in the foreground. After the app was in the
-/// background it waits for the screen's next read of the server's copy, so a
-/// turn that ran meanwhile isn't read from its start.
+/// session (read from its start) or before (taken as heard).
+///
+/// - Armed once the screen showed the session loaded, current with the
+///   server and idle; once a turn it followed ended; or once the person sent
+///   a message (its reply is read).
+/// - Disarmed when the app may have been suspended (in the background
+///   without holding the audio) or the screen's model was put away: it then
+///   waits for the screen's next read of the server's copy, so a turn that
+///   ran meanwhile isn't read from its start.
 struct SpeechModeArming: Equatable, Sendable {
     private(set) var armed = false
-    /// The app was in the background; nothing arms until a read of the
-    /// server's copy starts and ends.
+    /// Nothing arms until a read of the server's copy starts and ends.
     private var waitingForRead = false
 
     /// The session as the screen shows it now. `current`: the transcript is
     /// the server's latest (no read under way); `serverRunning`: the server
-    /// said a turn runs.
-    mutating func observe(loaded: Bool, current: Bool, inFlight: Bool, serverRunning: Bool) {
+    /// said a turn runs; `suspended`: the model is put away (its screen went
+    /// earlier) and reads the server again when it comes back.
+    mutating func observe(loaded: Bool, current: Bool, inFlight: Bool, serverRunning: Bool, suspended: Bool) {
+        if suspended {
+            armed = false
+            waitingForRead = true
+            return
+        }
         if !current { waitingForRead = false }
         guard !waitingForRead else { return }
         if loaded, current, !inFlight, !serverRunning { armed = true }
     }
 
-    /// A turn it followed ended.
+    /// A turn it followed ended. One that ended in the foreground, or while
+    /// the app was kept running, says the session is current.
     mutating func turnEnded(inForeground: Bool) {
         if inForeground { waitingForRead = false }
         if !waitingForRead { armed = true }
     }
 
-    mutating func enteredBackground() {
+    /// The person sent a message: the turn that answers it is read whole.
+    mutating func personSent() {
+        armed = true
+        waitingForRead = false
+    }
+
+    /// The app may be suspended from now on (in the background, not holding
+    /// the audio): what happens meanwhile isn't seen.
+    mutating func mayBeSuspended() {
         armed = false
         waitingForRead = true
     }
 }
 
-/// Notices the person sending: a message on its way, sent into the running
-/// turn or queued that wasn't there at the last look.
-struct SpeechModeSendDetector: Sendable {
-    private var known: Set<String>?
+/// What the person did with the message bar, as speech mode sees it.
+enum SpeechModeSend: Equatable, Sendable {
+    /// A new prompt: a turn of its own.
+    case prompt
+    /// Into the running turn: the agent answers in the same turn.
+    case intoTurn
+    /// Waiting for the running turn to end.
+    case queued
+}
 
-    /// The ids of the messages on their way now; true when one is new. The
-    /// first look only learns them.
-    mutating func update(_ ids: Set<String>) -> Bool {
-        defer { known = ids }
-        guard let known else { return false }
-        return !ids.isSubset(of: known)
+/// Notices the person sending: a message on its way (a prompt, one sent into
+/// the running turn, one queued) that wasn't there at the last look.
+struct SpeechModeSendDetector: Sendable {
+    /// The ids of the messages on their way, by where they go.
+    struct Outgoing: Equatable, Sendable {
+        /// Prompts not yet in the transcript (the screen's optimistic turns).
+        var prompts: Set<String> = []
+        /// Messages sent into the running turn, above the message bar.
+        var intoTurn: Set<String> = []
+        /// Queued messages.
+        var queued: Set<String> = []
+    }
+
+    private var known: Outgoing?
+
+    /// The messages on their way now; what was sent since the last look, if
+    /// anything. The first look only learns them. A queued message that goes
+    /// out at the turn's end counts again, as what it becomes.
+    mutating func update(_ outgoing: Outgoing) -> SpeechModeSend? {
+        defer { known = outgoing }
+        guard let known else { return nil }
+        if !outgoing.intoTurn.isSubset(of: known.intoTurn) { return .intoTurn }
+        if !outgoing.prompts.isSubset(of: known.prompts) { return .prompt }
+        if !outgoing.queued.isSubset(of: known.queued) { return .queued }
+        return nil
+    }
+
+    /// Start over (another session): the next look only learns.
+    mutating func reset() {
+        known = nil
     }
 }
 

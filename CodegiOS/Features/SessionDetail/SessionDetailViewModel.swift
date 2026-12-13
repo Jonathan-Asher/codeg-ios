@@ -631,10 +631,10 @@ final class SessionDetailViewModel {
             observer.talkPendingChanged()
         }
     }
-    /// Speech mode (Features/Voice/SpeechModeCenter.swift) hears the same
-    /// live turn, turn ends, background hold and background turns as Talk,
-    /// alongside it. Setting it replays the live turn's text and the hold to
-    /// it alone.
+    /// Speech mode (Features/Voice/SpeechModeController.swift) hears the
+    /// same live turn, turn ends, background hold and background turns as
+    /// Talk, alongside it. Setting it replays the live turn's text and the
+    /// hold to it alone.
     @ObservationIgnored weak var speechModeObserver: SessionTalkObserver? {
         didSet {
             guard speechModeObserver !== oldValue, let observer = speechModeObserver else { return }

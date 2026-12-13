@@ -152,6 +152,9 @@ final class DictationController {
     private var preRollWanted = false
     /// Read aloud has the audio session; standby steps aside meanwhile.
     private var readAloudActive = false
+    /// Speech mode holds the audio session (reading a reply, or waiting for
+    /// one in the background); standby steps aside meanwhile too.
+    private var speechModeActive = false
     /// A video or audio file from the session plays; standby steps aside too.
     private var mediaActive = false
     /// Talk has the microphone; standby steps aside, and a dictation waits.
@@ -179,6 +182,18 @@ final class DictationController {
         observers.append(center.addObserver(forName: .readAloudDidReleaseAudio, object: nil, queue: nil) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.readAloudActive = false
+                self?.updatePreRoll()
+            }
+        })
+        observers.append(center.addObserver(forName: .speechModeWillClaimAudio, object: nil, queue: nil) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.speechModeActive = true
+                self?.updatePreRoll()
+            }
+        })
+        observers.append(center.addObserver(forName: .speechModeDidReleaseAudio, object: nil, queue: nil) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.speechModeActive = false
                 self?.updatePreRoll()
             }
         })
@@ -276,7 +291,7 @@ final class DictationController {
 
     /// Start or stop standby to match what is wanted now.
     private func updatePreRoll(attempt: Int = 0) {
-        let should = preRollWanted && !readAloudActive && !mediaActive && !talkActive
+        let should = preRollWanted && !readAloudActive && !speechModeActive && !mediaActive && !talkActive
             && DictationRecorder.permission == .granted
             && UIApplication.shared.applicationState != .background
         guard should else {
