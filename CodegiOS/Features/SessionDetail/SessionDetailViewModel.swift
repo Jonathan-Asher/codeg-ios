@@ -102,6 +102,10 @@ final class SessionDetailViewModel {
     private let transcriptCache: TranscriptCache?
     private let cacheServerKey: String
     private var cacheSaveTask: Task<Void, Never>?
+    /// A push brought this session's finished turn in while the app was away
+    /// (``catchUpInBackground()``): the return's check with the server goes
+    /// without "Updating…".
+    @ObservationIgnored private var caughtUpInBackground = false
     /// The screen opened with the cached transcript.
     private(set) var openedFromCache = false
     /// What the screen says about the copy of the transcript it shows: the
@@ -1011,15 +1015,18 @@ final class SessionDetailViewModel {
     /// and reattach if a turn is live. Shared by the initial `load()` (which shows
     /// the loading spinner first) and `refreshOnForeground()` (which does not, so
     /// resuming the app doesn't flash the transcript away and back).
-    private func syncExisting(id: Int, stickToBottom: Bool, overlap: Int = TranscriptSync.reopenOverlap) async {
+    private func syncExisting(id: Int, stickToBottom: Bool, overlap: Int = TranscriptSync.reopenOverlap,
+                              quiet: Bool = false) async {
         // A connect waiting for the row's session id waits for this read.
         detailReads += 1
         defer { detailReads -= 1 }
         // A copy is on screen (the saved one, or the one a kept screen
         // held): it says it is being updated until the server's is in.
+        // Not when `quiet`: the copy is the server's, read in the background
+        // after the turn finished.
         freshnessReads += 1
         defer { freshnessReads -= 1 }
-        if phase == .loaded { freshness = .updating }
+        if phase == .loaded, !quiet { freshness = .updating }
         do {
             let held: TranscriptWindow? = turns.isEmpty && turnsOffset == 0 ? nil : heldWindow
             let version = turnsVersion
@@ -1136,8 +1143,15 @@ final class SessionDetailViewModel {
         // opens a fresh socket); discarding the live state here would cancel it
         // and strand the message.
         if sendsInProgress > 0, !isTurnActive { return }
-        if isInFlight, isTurnActive, liveTurn != nil {
+        if isInFlight, isTurnActive, let live = liveTurn {
             resumeStreamAfterForeground()
+            // The turn may have ended while the app was away: what changed
+            // is read alongside the reconnect, and settles the turn as soon
+            // as the server says none runs and the reply is there, instead
+            // of after the socket's attach and the check that follows it.
+            if !promptInFlight, queuedMessages.isEmpty {
+                Task { [weak self] in _ = await self?.adoptReplyIfLanded(live: live, onlyIfEnded: true) }
+            }
             return
         }
         // Talk's idle watch: make sure its socket survived the background, and
@@ -1149,7 +1163,9 @@ final class SessionDetailViewModel {
         // No turn was in flight. Discard any (now-unverifiable) stale live
         // tracking defensively before resyncing — see `discardStaleLiveState`.
         discardStaleLiveState()
-        await syncExisting(id: id, stickToBottom: false)
+        let quiet = caughtUpInBackground
+        caughtUpInBackground = false
+        await syncExisting(id: id, stickToBottom: false, quiet: quiet)
     }
 
     /// Drop local tracking of a live turn WITHOUT telling the server to cancel it
@@ -1174,6 +1190,53 @@ final class SessionDetailViewModel {
         live.isStreaming = false
         promoteUnreconciled(live)
         sendState = .idle
+    }
+
+    // MARK: - Catching up in the background (ReplyPrefetch, ReplyFinishingTime)
+
+    /// A turn is on screen, streaming or not yet reconciled with the server's
+    /// copy: the app's first moments in the background are used to finish it
+    /// (``ReplyFinishingTime``).
+    var isReceivingReply: Bool { isTurnActive || liveTurn != nil }
+
+    /// A push said a turn of this session finished while the app was away
+    /// (``ReplyPrefetch``): read the reply now, in the background, so the
+    /// screen shows it, settled, the moment the app is back. One read of what
+    /// changed and no socket. A turn this screen still shows running settles
+    /// from the transcript once the server says none runs and the reply is
+    /// there; an idle screen takes what changed. Anything else (a message
+    /// being sent or queued, a session whose history is gone or not yet
+    /// judged, a read that fails or brings nothing) is left to the return, as
+    /// before. Returns whether the server's copy is on screen now.
+    func catchUpInBackground() async -> Bool {
+        guard case .existing(let id) = mode, phase == .loaded, historyUnavailable == nil,
+              !awaitingHistoryVerdict, !isHandingOffSend, !promptInFlight, queuedMessages.isEmpty
+        else { return false }
+        if isTurnActive {
+            guard let live = liveTurn, await adoptReplyIfLanded(live: live, onlyIfEnded: true) == true
+            else { return false }
+        } else {
+            guard liveTurn == nil else { return false }
+            let version = turnsVersion
+            guard let outcome = try? await fetchTranscript(id: id, overlap: TranscriptSync.liveOverlap),
+                  turnsVersion == version, !isTurnActive, liveTurn == nil, outcome.detail.historyUnavailable == nil
+            else { return false }
+            summary = outcome.detail.summary
+            sessionStats = outcome.detail.sessionStats ?? sessionStats
+            guard adoptWindow(outcome, allowShrink: false) else { return false }
+        }
+        caughtUpInBackground = true
+        await saveCacheNow()
+        return true
+    }
+
+    /// Write the transcript to the cache now and wait for it, for work done
+    /// in the app's short background time. Nothing is written while the
+    /// phone is locked (the cache's files are unreadable then); the turns
+    /// stay in this model, and the next change saves them.
+    func saveCacheNow() async {
+        scheduleCacheSave()
+        await cacheSaveTask?.value
     }
 
     // MARK: - Transcript window and cache
@@ -3520,7 +3583,10 @@ final class SessionDetailViewModel {
     /// Fetch the transcript and adopt it when the turn's reply has landed:
     /// `true` adopted, `false` the server answered without it, `nil` the
     /// server couldn't be reached (or this screen moved on meanwhile).
-    private func adoptReplyIfLanded(live: LiveTurn) async -> Bool? {
+    /// `onlyIfEnded`: also only when the server says no turn runs (no
+    /// in-flight prompt, the row not in progress), for a read made while the
+    /// socket may still bring the turn's next words.
+    private func adoptReplyIfLanded(live: LiveTurn, onlyIfEnded: Bool = false) async -> Bool? {
         guard let id = conversationID,
               let outcome = try? await fetchTranscript(id: id, overlap: TranscriptSync.liveOverlap),
               liveTurn === live, isTurnActive
@@ -3528,6 +3594,7 @@ final class SessionDetailViewModel {
         let detail = outcome.detail
         summary = detail.summary
         sessionStats = detail.sessionStats ?? sessionStats
+        if onlyIfEnded, detail.inFlightUserTurnId != nil || detail.summary.status == .inProgress { return false }
         // Adopt only a transcript that genuinely advanced past our pre-turn
         // baseline (or rewrote it with newer turns: an edit elsewhere rewound
         // the conversation) AND ends with a real reply — never a stale read.

@@ -61,6 +61,7 @@ final class SessionModelStore {
     private var memoryWarning: NSObjectProtocol?
 
     init() {
+        KeptSessionStores.add(self)
         memoryWarning = NotificationCenter.default.addObserver(
             forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -129,6 +130,18 @@ final class SessionModelStore {
     /// The model kept for `conversationID` on any server (tests, prefetch).
     func existingModel(conversationID: Int) -> SessionDetailViewModel? {
         entries.first { $0.key.target == .conversation(conversationID) }?.value.model
+    }
+
+    /// The model kept for `conversationID` on the server `server` at
+    /// `endpoint` (`TranscriptCache.serverKey`), on screen or not
+    /// (``ReplyPrefetch``).
+    func existingModel(server: UUID, endpoint: String, conversationID: Int) -> SessionDetailViewModel? {
+        entries[Key(server: server, endpoint: endpoint, target: .conversation(conversationID))]?.model
+    }
+
+    /// The models a screen shows right now (``ReplyFinishingTime``).
+    var heldModels: [SessionDetailViewModel] {
+        entries.values.filter { !$0.holders.isEmpty }.map(\.model)
     }
 
     /// A fork moved `conversationID` to the forked session in place (its

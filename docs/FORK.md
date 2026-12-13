@@ -390,6 +390,9 @@ server names, `NotificationSoundCopier`), `NotificationSoundViews.swift`
   CI keychain and creates its development profile, and the export's cloud
   signing its App Store profile. Both targets take their version from the
   project-level `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION`.
+- **Background push** (`UIBackgroundModes: remote-notification`, for the
+  reply prefetch, 1.4.17) is an Info.plist key only: no capability on the App
+  ID, no entitlement, no new profile.
 - **APNs auth key** (`.p8`, Keys → Apple Push Notifications service). The codeg
   server uses it to send pushes. It is separate from the App Store Connect API
   key below.
@@ -1750,9 +1753,11 @@ store (a recording `SavedFileStore`); the check of the protection itself
 runs on a device. What an earlier version saved
 gets the protection on the first read or write of each launch (a locked
 phone refuses; the next launch tries again). Nothing reads these files
-while the phone is locked: the app has no background tasks, and read-aloud
-speaks from memory. A read that fails while locked is a miss, never a
-deletion. `MediaDiskCache` and the outbox keep the default protection:
+while the phone is locked: read-aloud speaks from memory, and a reply read
+in the background (see "Replies ready on return") goes into the session
+screen kept in memory, touching the saved transcripts only while the phone
+is unlocked (`isProtectedDataAvailable`). A read that fails while locked is
+a miss, never a deletion. `MediaDiskCache` and the outbox keep the default protection:
 session audio may play from the media cache with the screen locked, and
 the outbox must stay writable when a send fails in the background.
 
@@ -2293,6 +2298,73 @@ What made the app feel slow on the phone itself, measured on 12-09.
   redraw of the transcript, which runs on every streamed token.
 - **Tests.** `WarmSocketSendTests`, `ServerSnapshotLoaderTests` (with
   `ServerFallbackTests`) and `LiveTierCacheTests`.
+
+### Replies ready on return (1.4.17)
+
+Jonathan sends a message, leaves the app, and comes back a few minutes later:
+the reply should be on screen at once, not loaded then.
+
+**Where the time went (measured).** The session screen kept its turns in
+memory while the app was suspended, but a turn that was streaming when the
+app left came back as a frozen live turn: the return reconnected the socket
+after a 500 ms backoff, attached, found the connection idle, waited one more
+second (`settleIfTurnEnded`), asked for the live snapshot, finalized the turn
+and only then read the transcript. `ReplyReturnTimingTests` replays that
+against a mock server whose every answer and socket step waits a simulated
+round trip (the server's own time for a delta read is 3 to 35 ms on the box);
+CI copies its `REPLY-RETURN` lines into the job summary. The numbers are in
+the changelog entry.
+
+**What the app does now.**
+
+- **A push brings the reply in while the app is away** (`ReplyPrefetch`). The
+  app registers with each server with `prefetch` (Settings › Notifications ›
+  Load replies in the background, on by default). Such a server sends a
+  turn-finished alert with `content-available`, and when no alert goes to
+  this iPhone (turn alerts off, or "only when away" while Jonathan is at the
+  desk) a silent `prefetch` push for a session an iPhone showed in the last
+  3 hours (codeg `docs/ios-push.md`, "Reply prefetch"). iOS hands either to
+  `application(_:didReceiveRemoteNotification:fetchCompletionHandler:)`,
+  which calls the handler on the main actor and answers iOS there, within
+  20 s. The kept screen of that session (`KeptSessionStores`, every window's
+  `SessionModelStore`) reads what changed (`fromIndex`, 8 turns back) and
+  no socket: a turn still shown running settles from it when the server
+  says none runs and the reply is there
+  (`SessionDetailViewModel.catchUpInBackground`); an idle screen takes the
+  new turns. With no kept screen, the session's saved transcript is brought
+  up to date the same way (`TranscriptPrefetcher.refreshCached`), only while
+  the phone is unlocked. A message being sent or queued, a session whose
+  history is gone, a server without windows: left to the return, as before.
+- **The first ~30 s in the background finish a streaming turn**
+  (`ReplyFinishingTime`, started from the app delegate). When the app leaves
+  while a session on screen is receiving a turn, it holds background time so
+  the socket keeps receiving; it lets go once the reply is reconciled and
+  saved, when iOS's time runs out, or when the app is back. Other parts of
+  the app can call `appLeft()` / `appCameBack()` themselves.
+- **On return.** A screen brought up to date in the background shows the
+  reply in the first frame, the turn settled, and checks with the server
+  without "Updating…" (once). A screen still showing a running turn reads
+  what changed alongside the reconnect and settles the turn from it as soon
+  as the server says it ended, rather than after the socket's attach and the
+  second's wait.
+
+**Why not the notification service extension.** It runs for every alert, even
+after the app was swiped away, but only for alerts: a turn Jonathan gets no
+alert for (the case the silent push exists for) never reaches it. It would
+need an App Group shared with the app (a capability on both App IDs and new
+profiles), the server address and token readable there, and the transcript
+code inside its 24 MB, and it could never update the screen kept in memory.
+The background push needs no new capability and lands where the reply is
+shown.
+
+**What iOS decides.** Background pushes are delivered at Apple's discretion:
+held back in Low Power Mode, with Background App Refresh off, after the app
+was swiped away, or when the app used up its budget. Then the return works
+as before (with the faster settle above).
+
+**Tests.** `ReplyPrefetchTests` (the kept screen, the saved copy, what is
+left alone, the registration, the background time) and
+`ReplyReturnTimingTests` (the measurements).
 
 ### Selecting text (1.3.29)
 

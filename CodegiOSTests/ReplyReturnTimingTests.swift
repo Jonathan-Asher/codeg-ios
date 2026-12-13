@@ -135,6 +135,29 @@ final class ReplyReturnTimingTests: XCTestCase {
             report("foreground-only", rtt: rtt, await returnToApp(model))
         }
     }
+
+    // MARK: - With the reply prefetched
+
+    /// The turn-finished push (or the silent prefetch) woke the app while it
+    /// was away, and the reply was read then (``ReplyPrefetch``): on return
+    /// it is on screen in the first frame, the turn settled.
+    func testReturnAfterAPushBroughtTheReply() async {
+        for rtt in [0.0, 0.05, 0.25] {
+            server = MockCodegServer()
+            let model = await streamingSession(rtt: rtt)
+            turnEndsWhileAway(rtt: rtt)
+            let started = Date()
+            let caughtUp = await model.catchUpInBackground()
+            let background = Date().timeIntervalSince(started)
+            XCTAssertTrue(caughtUp)
+            let result = await returnToApp(model)
+            XCTAssertTrue(result.firstFrameReply, "the reply is on screen in the first frame")
+            XCTAssertFalse(result.firstFrameRunning, "and the turn shows as finished")
+            report("push-prefetched", rtt: rtt, result)
+            print("REPLY-RETURN path=push-prefetched rtt_ms=\(Int(rtt * 1000)) "
+                  + "background_read_ms=\(Int(background * 1000))")
+        }
+    }
 }
 
 /// An event socket over a simulated network: `.ready` after the connect's

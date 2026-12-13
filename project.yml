@@ -150,9 +150,12 @@ targets:
               - codeg
         UILaunchScreen: {}
         # Read aloud and session audio keep playing with the screen locked;
-        # also what Picture in Picture needs.
+        # also what Picture in Picture needs. remote-notification: a
+        # turn-finished push wakes the app to read the reply (ReplyPrefetch);
+        # it needs no capability of its own on the App ID.
         UIBackgroundModes:
           - audio
+          - remote-notification
         UIUserInterfaceStyleSupportsDark: true
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
