@@ -363,6 +363,13 @@ jobs:
             ${extra[@]+"${extra[@]}"} \
             2>&1 | tee "$RUNNER_TEMP/xcodebuild-test.log" | $fmt
 
+      # ReplyReturnTimingTests prints how long a reply that finished while
+      # the app was away takes to show on return; the formatter drops a
+      # test's own output, so the lines come from the raw log.
+      - name: Show the reply return timings
+        if: always()
+        run: grep -h '^REPLY-RETURN ' "$RUNNER_TEMP/xcodebuild-test.log" | tee -a "$GITHUB_STEP_SUMMARY" || true
+
       - name: Upload the session list screenshots
         if: always()
         uses: actions/upload-artifact@v4
