@@ -7,9 +7,11 @@ import Foundation
 /// conversations: in the app (``ProtectedFiles``) every file and folder gets
 /// complete file protection, and iOS keeps it unreadable from about 10
 /// seconds after the phone locks until it is unlocked. Nothing reads them
-/// while the phone is locked: the app has no background tasks, and
-/// read-aloud speaks from memory. The tests record what was asked for, since
-/// a simulator doesn't apply protection.
+/// while the phone is locked: read-aloud speaks from memory, and a reply read
+/// in the background (``ReplyPrefetch``) goes into the session screen kept in
+/// memory, touching the saved transcripts only while the phone is unlocked.
+/// The tests record what was asked for, since a simulator doesn't apply
+/// protection.
 protocol SavedFileStore: Sendable {
     /// Write `data` to `url` atomically and protected, making its folder
     /// (protected too, like any folder made up to it) first.

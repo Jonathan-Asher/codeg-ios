@@ -129,6 +129,10 @@ private struct RegisterPushDeviceBody: Encodable, Sendable {
     /// This iPhone's notification sounds for that server; nil leaves the
     /// server's as they are.
     let sounds: NotificationSoundPayload?
+    /// The app reads a finished turn's reply in the background
+    /// (``ReplyPrefetch``): the server wakes it with the turn's alert, or a
+    /// silent push when no alert goes. An older server ignores it.
+    let prefetch: Bool?
 }
 
 private struct UnregisterPushDeviceBody: Encodable, Sendable {
@@ -152,9 +156,11 @@ private struct SnoozeCriticalBody: Encodable, Sendable {
 
 extension CodegClient {
     func registerPushDevice(token: String, environment: String, bundleId: String, name: String,
-                            sounds: NotificationSoundPayload? = nil) async throws -> RegisteredPushDevice {
+                            sounds: NotificationSoundPayload? = nil,
+                            prefetch: Bool? = nil) async throws -> RegisteredPushDevice {
         try await postJSON("register_push_device", RegisterPushDeviceBody(
-            token: token, environment: environment, bundleId: bundleId, name: name, platform: "ios", sounds: sounds))
+            token: token, environment: environment, bundleId: bundleId, name: name, platform: "ios", sounds: sounds,
+            prefetch: prefetch))
     }
 
     @discardableResult

@@ -81,6 +81,15 @@ struct NotificationsSettingsView: View {
                             .foregroundStyle(Theme.textSecondary)
                     }
                 }
+                if push.isAllowed {
+                    rowDivider
+                    settingRow("Load replies in the background",
+                               hint: "A reply that finishes while you’re away is read then, so it’s on screen when you come back. Each server wakes the app for it, also when it sends no alert.") {
+                        Toggle("", isOn: Binding(get: { push.prefetchReplies }, set: { push.prefetchReplies = $0 }))
+                            .labelsHidden()
+                            .tint(Theme.accent)
+                    }
+                }
             }
             if let error = push.lastError {
                 rowDivider

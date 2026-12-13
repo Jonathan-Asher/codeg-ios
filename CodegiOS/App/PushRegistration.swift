@@ -45,6 +45,16 @@ final class PushRegistration {
     /// default sound).
     private(set) var soundSupport: [UUID: NotificationSoundSupport] = [:]
 
+    /// "Load replies in the background" in Settings › Notifications (default
+    /// on): each server is told with the registration (``ReplyPrefetch``).
+    var prefetchReplies: Bool {
+        didSet {
+            guard prefetchReplies != oldValue else { return }
+            UserDefaults.standard.set(prefetchReplies, forKey: ReplyPrefetch.enabledKey)
+            Task { await registerAll() }
+        }
+    }
+
     /// The app-level switch in Settings › Notifications (default on).
     var enabled: Bool {
         didSet {
@@ -74,6 +84,7 @@ final class PushRegistration {
 
     private init() {
         enabled = UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true
+        prefetchReplies = ReplyPrefetch.isEnabled
         soundSupport = PushServerIndex.all().compactMapValues(\.sounds)
     }
 
@@ -212,7 +223,8 @@ final class PushRegistration {
                 environment: APNsEnvironment.current,
                 bundleId: Bundle.main.bundleIdentifier ?? "io.ashurov.codeg",
                 name: UIDevice.current.name,
-                sounds: sounds
+                sounds: sounds,
+                prefetch: prefetchReplies
             )
             // A server that plays the sounds answers with what it kept (less
             // the folders and sessions it no longer has); an older one with
@@ -652,6 +664,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // First, so an exception anywhere after this is written down.
         Diagnostics.shared.start()
         PushRegistration.shared.appDidLaunch()
+        // A turn streaming on screen when the app leaves finishes in its
+        // first moments in the background.
+        ReplyFinishingTime.shared.start()
         // Reconnect speech-model downloads that were running at the last quit.
         SpeechModelStores.resumeActiveDownloads()
         return true
@@ -663,6 +678,19 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
         PushRegistration.shared.didFailToRegister(error)
+    }
+
+    /// A push that wakes the app (`content-available`): a turn-finished
+    /// alert or a silent `prefetch` push, whose reply ``ReplyPrefetch``
+    /// reads now. iOS gets its answer on the main thread, once.
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+                     fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        let payload = PushPayload(userInfo: userInfo)
+        let active = application.applicationState == .active
+        Task { @MainActor in
+            let outcome = await ReplyPrefetch.shared.handle(payload, appActive: active)
+            completionHandler(outcome.fetchResult)
+        }
     }
 
     /// Model downloads run in a background `URLSession`; iOS relaunches the

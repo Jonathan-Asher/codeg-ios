@@ -76,16 +76,7 @@ final class TranscriptPrefetcher {
         for id in ids {
             guard !Task.isCancelled else { return }
             if let entry = await cache.load(serverKey: key, conversationID: id) {
-                // Only a window from a server with windows: an older server
-                // would send the whole transcript. A stale read never
-                // shortens the saved copy; a history rewound by an edit does.
-                guard entry.prefixHash != nil,
-                      let outcome = try? await TranscriptSync.fetch(client: client, id: id, held: entry.window,
-                                                                    overlap: TranscriptSync.liveOverlap),
-                      outcome.replaces(heldEnd: entry.window.end, allowShrink: true)
-                else { continue }
-                if outcome.window.prefixHash != nil { TranscriptSync.noteWindowed(serverKey: key) }
-                await cache.save(Self.entry(id: id, outcome: outcome, folder: entry.folder), serverKey: key)
+                await refresh(entry, client: client, cache: cache)
             } else if serverHasWindows || TranscriptSync.windowedServers.contains(key), summaries[id] != nil {
                 let unmetered = CodegClient(baseURL: client.baseURL, token: client.token, session: unmeteredSession)
                 guard let outcome = try? await TranscriptSync.fetch(client: unmetered, id: id, held: nil, overlap: 0),
@@ -94,6 +85,35 @@ final class TranscriptPrefetcher {
                 await cache.save(Self.entry(id: id, outcome: outcome, folder: nil), serverKey: key)
             }
         }
+    }
+
+    /// Bring the saved transcript of `id` up to date with only what changed
+    /// (a few KB), as ``ReplyPrefetch`` does for a session no screen keeps.
+    /// False when nothing is saved for it (or the saved copy can't be read:
+    /// the phone is locked), the server is an older one without windows, or
+    /// the read failed.
+    @discardableResult
+    static func refreshCached(_ id: Int, client: CodegClient, cache: TranscriptCache) async -> Bool {
+        let key = TranscriptCache.serverKey(for: client)
+        guard let entry = await cache.load(serverKey: key, conversationID: id) else { return false }
+        return await refresh(entry, client: client, cache: cache)
+    }
+
+    /// Only a window from a server with windows: an older server would send
+    /// the whole transcript. A stale read never shortens the saved copy; a
+    /// history rewound by an edit does.
+    @discardableResult
+    private static func refresh(_ entry: CachedTranscript, client: CodegClient, cache: TranscriptCache) async -> Bool {
+        let key = TranscriptCache.serverKey(for: client)
+        let id = entry.conversationID
+        guard entry.prefixHash != nil,
+              let outcome = try? await TranscriptSync.fetch(client: client, id: id, held: entry.window,
+                                                            overlap: TranscriptSync.liveOverlap),
+              outcome.replaces(heldEnd: entry.window.end, allowShrink: true)
+        else { return false }
+        if outcome.window.prefixHash != nil { TranscriptSync.noteWindowed(serverKey: key) }
+        await cache.save(Self.entry(id: id, outcome: outcome, folder: entry.folder), serverKey: key)
+        return true
     }
 
     /// A session whose history is gone keeps its flag, and the cache keeps
