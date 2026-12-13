@@ -118,6 +118,9 @@ final class SpeechModeController: SessionTalkObserver {
         /// Paused this long, the rest of what was being read is dropped and
         /// the audio let go.
         var pauseLimit: Duration = .seconds(300)
+        /// A reply expected (a message sent, the screen shows a turn starting)
+        /// without a word of the turn yet stops being expected after this.
+        var replyWait: Duration = .seconds(120)
     }
 
     /// The session followed (speech mode on and its screen on screen).
@@ -150,6 +153,11 @@ final class SpeechModeController: SessionTalkObserver {
     private var streaming = false
     /// The turn is held only for background work.
     private var awaiting = false
+    /// A reply is on its way that the session hasn't passed a word of yet: a
+    /// message just went out, or the screen shows a turn starting. Locking
+    /// the phone right after sending keeps the app running for it.
+    private var expectingReply = false
+    private var expectTask: Task<Void, Never>?
     /// The observer is being set: the session replays what it shows, which
     /// is taken as heard.
     private var startingUp = false
@@ -204,6 +212,7 @@ final class SpeechModeController: SessionTalkObserver {
         holdFailed = false
         streaming = false
         awaiting = false
+        expectReply(false)
         blockers.remove(.taken)
         self.source = source
         self.title = title
@@ -224,6 +233,7 @@ final class SpeechModeController: SessionTalkObserver {
         speaker.stop()
         streaming = false
         awaiting = false
+        expectReply(false)
         blockers.remove(.taken)
         letGo()
         if wasFollowing { update() }
@@ -243,6 +253,14 @@ final class SpeechModeController: SessionTalkObserver {
     func observeScreen(loaded: Bool, current: Bool, inFlight: Bool, serverRunning: Bool, suspended: Bool) {
         arming.observe(loaded: loaded, current: current, inFlight: inFlight, serverRunning: serverRunning,
                        suspended: suspended)
+        guard isFollowing else { return }
+        if inFlight, !streaming, !expectingReply {
+            expectReply(true)
+            update()
+        } else if !inFlight, expectingReply {
+            expectReply(false)
+            update()
+        }
     }
 
     /// Whether a turn that starts now is read from its start (tests).
@@ -262,6 +280,7 @@ final class SpeechModeController: SessionTalkObserver {
         switch send {
         case .prompt:
             arming.personSent()
+            expectReply(true)
         case .intoTurn:
             feed.skipLive()
             arming.personSent()
@@ -352,6 +371,7 @@ final class SpeechModeController: SessionTalkObserver {
         }
         if output.stopsSpeech { speaker.stop() }
         streaming = isStreaming
+        expectReply(false)
         if !startingUp { speak(output.units) }
         update()
     }
@@ -362,6 +382,7 @@ final class SpeechModeController: SessionTalkObserver {
         if output.stopsSpeech { speaker.stop() }
         streaming = false
         awaiting = false
+        expectReply(false)
         // Ended while the app ran (in front, or kept running by the audio).
         arming.turnEnded(inForeground: phase == .active || audio.isHolding)
         speak(output.units)
@@ -398,7 +419,7 @@ final class SpeechModeController: SessionTalkObserver {
     private func update() {
         keepAlive.enabled = isFollowing
         keepAlive.blocked = !blockers.isEmpty
-        keepAlive.replyPending = streaming && !awaiting
+        keepAlive.replyPending = (streaming && !awaiting) || expectingReply
         keepAlive.speaking = speaker.isActive
         keepAlive.inBackground = phase != .active
         let needsVoice = isFollowing && blockers.isEmpty && (keepAlive.replyPending || keepAlive.speaking)
@@ -484,6 +505,23 @@ final class SpeechModeController: SessionTalkObserver {
             speaker.stop()
             feed.muteLive()
             letGo()
+        }
+    }
+
+    /// Expect a reply that hasn't started yet (for at most
+    /// ``Timing/replyWait``), or stop expecting one.
+    private func expectReply(_ expecting: Bool) {
+        expectTask?.cancel()
+        expectTask = nil
+        expectingReply = expecting
+        guard expecting else { return }
+        let wait = timing.replyWait
+        expectTask = Task { [weak self] in
+            try? await Task.sleep(for: wait)
+            guard !Task.isCancelled, let self, self.expectingReply else { return }
+            self.expectTask = nil
+            self.expectingReply = false
+            self.update()
         }
     }
 

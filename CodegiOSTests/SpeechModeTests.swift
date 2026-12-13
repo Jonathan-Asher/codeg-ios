@@ -796,6 +796,45 @@ final class SpeechModeControllerTests: XCTestCase {
         XCTAssertFalse(controller.readsNewTurnsFromStart, "what comes while suspended isn't read from its start")
     }
 
+    func testLockingRightAfterSendingKeepsTheAppRunningForTheReply() async {
+        followIdle()
+        controller.personSent(.prompt)
+        XCTAssertFalse(audio.isHolding, "in front, nothing yet")
+        controller.setAppPhase(.inactive)
+        XCTAssertTrue(audio.isHolding, "the reply hasn't said a word, but it is on its way")
+        controller.setAppPhase(.background)
+        session.say("Here you go. ", turn: "t2")
+        session.end()
+        await playAll()
+        await settle()
+        XCTAssertEqual(voice.spoken, ["Here you go."])
+        XCTAssertFalse(audio.isHolding)
+    }
+
+    func testATurnTheScreenShowsStartingIsAwaitedToo() async {
+        followIdle()
+        controller.observeScreen(loaded: true, current: true, inFlight: true, serverRunning: false, suspended: false)
+        controller.setAppPhase(.background)
+        XCTAssertTrue(audio.isHolding)
+        controller.observeScreen(loaded: true, current: true, inFlight: false, serverRunning: false, suspended: false)
+        await settle()
+        XCTAssertFalse(audio.isHolding, "it didn't start after all")
+    }
+
+    func testAReplyThatNeverStartsStopsBeingAwaited() async {
+        let controller = SpeechModeController(
+            audio: audio, synthesizer: voice, host: host,
+            timing: .init(releaseGrace: .zero, pauseLimit: .seconds(60), replyWait: .milliseconds(20)))
+        controller.follow(session, title: nil)
+        controller.personSent(.prompt)
+        controller.setAppPhase(.background)
+        XCTAssertTrue(audio.isHolding)
+        try? await Task.sleep(for: .milliseconds(80))
+        await settle()
+        XCTAssertFalse(audio.isHolding, "not kept awake for a reply that never came")
+        controller.stopFollowing()
+    }
+
     func testInTheBackgroundNothingIsHeldWhenNothingIsPending() async {
         followIdle()
         controller.setAppPhase(.inactive)
