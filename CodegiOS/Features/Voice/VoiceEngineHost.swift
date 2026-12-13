@@ -22,6 +22,8 @@ extension BlueTTS: HostedVoice {
 /// Who uses the voice; it stays loaded while any lease is held.
 enum VoiceEngineLease: String, CaseIterable, Sendable {
     case readAloud
+    /// Speech mode, while a reply is on its way or being read.
+    case speechMode
     case talk
     case lab
 }

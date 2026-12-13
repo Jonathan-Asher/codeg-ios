@@ -52,7 +52,7 @@ enum Earcon: Sendable { case listening, gotIt, error }
 /// Talk's audio: one engine for the microphone and the agent's speech, so
 /// echo cancellation sees both. ``TalkAudioEngine`` in the app.
 @MainActor
-protocol TalkAudioIO: AnyObject {
+protocol TalkAudioIO: SpeechAudioOutput {
     /// The microphone, 16 kHz mono, 512 samples a frame, while running.
     var frames: AsyncStream<MicFrame> { get }
     var events: AsyncStream<TalkAudioEvent> { get }

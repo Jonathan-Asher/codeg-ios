@@ -138,8 +138,10 @@ enum SpeechText {
             text = text.replacingOccurrences(of: listMarkerPattern, with: "", options: .regularExpression)
             text = text.replacingOccurrences(of: taskBoxPattern, with: "", options: .regularExpression)
             if isListItem {
-                // Each item reads as its own sentence.
+                // Each item reads as its own sentence; one that only names
+                // files is skipped when the options say so.
                 flush()
+                if options.skipFileLists, isFileListItem(text) { continue }
                 current.append(inline(text, options: options))
                 flush()
             } else {
@@ -245,10 +247,55 @@ enum SpeechText {
         var dropHexRuns = false
         /// Strip nikud and bidi marks, and normalize geresh and gershayim.
         var cleanHebrew = false
+        /// Skip list items that only name files (``isFileListItem(_:)``).
+        var skipFileLists = false
 
         /// Talk: code and tables are on the screen, not read.
         static let talk = MarkdownOptions(skipTables: true, screenCue: .standard, talkLinks: true,
                                           shortenPaths: true, dropHexRuns: true, cleanHebrew: true)
+
+        /// Speech mode: Read Aloud's rules (code only when Settings › Voice
+        /// reads it, tables read), with Talk's way of saying links, paths
+        /// and ids, and lists of files skipped.
+        static func speechMode(includeCode: Bool) -> MarkdownOptions {
+            MarkdownOptions(includeCode: includeCode, talkLinks: true, shortenPaths: true, dropHexRuns: true,
+                            cleanHebrew: true, skipFileLists: true)
+        }
+    }
+
+    // MARK: - Lists of files
+
+    /// A list item (its marker already gone) that only names files: one or
+    /// more paths, each maybe in backticks, bold or a link to the file, maybe
+    /// with a line number, separated by commas or spaces. A path has a slash
+    /// (`src/app.ts`, `~/Work/`); a bare file name (`README.md`) counts only
+    /// in backticks or as a link, so "Node.js" in a list of tools is read.
+    static func isFileListItem(_ text: String) -> Bool {
+        // A link to a file (no scheme) stands for its text, as code.
+        var s = text.replacingOccurrences(of: #"\[([^\]\s]+)\]\((?![A-Za-z][A-Za-z0-9+.-]*://)[^)\s]*\)"#,
+                                          with: "`$1`", options: .regularExpression)
+        s = s.trimmingCharacters(in: .whitespaces)
+        let tokens = s.split(whereSeparator: { $0 == " " || $0 == "," || $0 == "\t" }).map(String.init)
+        guard !tokens.isEmpty else { return false }
+        return tokens.allSatisfy(isFileToken)
+    }
+
+    private static func isFileToken(_ raw: String) -> Bool {
+        var token = raw
+        while let last = token.last, ".;:".contains(last) { token.removeLast() }
+        let quoted = token.contains("`")
+        token = token.replacingOccurrences(of: #"^[`*_]+|[`*_]+$"#, with: "", options: .regularExpression)
+        // A line number or range: `app.ts:42`, `app.ts:10-20`, `app.ts#L42`.
+        token = token.replacingOccurrences(of: #"(:\d+(-\d+)?|#L\d+(-L?\d+)?)$"#, with: "",
+                                           options: .regularExpression)
+        guard !token.isEmpty else { return false }
+        if token.range(of: #"^(~|\.{1,2})?/?([A-Za-z0-9_@+.\-]+/)+[A-Za-z0-9_@+.\-]*$"#,
+                       options: .regularExpression) != nil {
+            // A slash, but not a date or a fraction ("1/2", "2026/12/12").
+            return token.contains(where: \.isLetter)
+        }
+        return quoted && token.range(of: #"^[A-Za-z0-9_@+\-][A-Za-z0-9_@+.\-]*\.[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*$"#,
+                                     options: .regularExpression) != nil
     }
 
     /// The cue that stands in for what is only on the screen. It is said in

@@ -26,7 +26,7 @@ final class SystemAudioSession: AudioSessionDriver {
             try configureRecording(options: Self.standbyOptions)
         case .recording:
             try configureRecording(options: Self.recordingOptions)
-        case .readAloud:
+        case .readAloud, .speechMode:
             try session.setCategory(.playback, mode: .spokenAudio, options: [])
         case .media:
             try session.setCategory(.playback, mode: .moviePlayback, options: [])

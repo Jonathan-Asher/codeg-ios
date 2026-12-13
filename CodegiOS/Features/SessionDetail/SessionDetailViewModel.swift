@@ -432,7 +432,9 @@ final class SessionDetailViewModel {
     /// answered and is idle, and a message is delivered at once.
     private(set) var awaitingBackground = false {
         didSet {
-            if awaitingBackground != oldValue { talkObserver?.talkAwaitingBackground(awaitingBackground) }
+            if awaitingBackground != oldValue {
+                for observer in liveObservers { observer.talkAwaitingBackground(awaitingBackground) }
+            }
         }
     }
     /// Background tasks still running (0 = none or count unknown).
@@ -627,6 +629,19 @@ final class SessionDetailViewModel {
             if let live = liveTurn { signalTalkLiveText(live) }
             observer.talkAwaitingBackground(awaitingBackground)
             observer.talkPendingChanged()
+        }
+    }
+    /// Speech mode (Features/Voice/SpeechModeCenter.swift) hears the same
+    /// live turn, turn ends, background hold and background turns as Talk,
+    /// alongside it. Setting it replays the live turn's text and the hold to
+    /// it alone.
+    @ObservationIgnored weak var speechModeObserver: SessionTalkObserver? {
+        didSet {
+            guard speechModeObserver !== oldValue, let observer = speechModeObserver else { return }
+            if let live = liveTurn {
+                observer.talkLiveText(turnID: talkTurnID, text: live.mainThreadText, isStreaming: live.isStreaming)
+            }
+            observer.talkAwaitingBackground(awaitingBackground)
         }
     }
     /// Talk keeps the session's event socket attached while it is idle (an
@@ -2960,7 +2975,7 @@ final class SessionDetailViewModel {
 
     private func handle(event: AcpEvent, live: LiveTurn) {
         // Talk hears what the agent says as it streams.
-        defer { if talkObserver != nil { signalTalkLiveText(live) } }
+        defer { if !liveObservers.isEmpty { signalTalkLiveText(live) } }
         switch event {
         case .contentDelta(let text, let parentToolUseId):
             live.appendText(text, subAgent: parentToolUseId)
@@ -3066,7 +3081,7 @@ final class SessionDetailViewModel {
 
         case .backgroundActivity(let outstanding, let turns):
             backgroundOutstanding = max(0, outstanding)
-            if !turns.isEmpty { talkObserver?.talkBackgroundTurns(turns) }
+            if !turns.isEmpty { for observer in liveObservers { observer.talkBackgroundTurns(turns) } }
 
         case .feedbackSubmitted(let note):
             noteRecorded(note, live: live)
@@ -4424,23 +4439,31 @@ final class SessionDetailViewModel {
     /// rebuilds it, new for every turn.
     private var talkTurnID: String { "\(subscriptionID)#\(turnSerial)" }
 
-    /// Tell Talk the live turn's main-thread text, when it changed.
+    /// Who hears the live turn: Talk and speech mode.
+    private var liveObservers: [SessionTalkObserver] { [talkObserver, speechModeObserver].compactMap { $0 } }
+
+    /// Tell Talk (and speech mode) the live turn's main-thread text, when it
+    /// changed.
     private func signalTalkLiveText(_ live: LiveTurn) {
-        guard let observer = talkObserver, liveTurn === live else { return }
+        let observers = liveObservers
+        guard !observers.isEmpty, liveTurn === live else { return }
         let signal = TalkLiveSignal(turnID: talkTurnID, text: live.mainThreadText, isStreaming: live.isStreaming)
         guard signal != lastTalkLive else { return }
         lastTalkLive = signal
-        observer.talkLiveText(turnID: signal.turnID, text: signal.text, isStreaming: signal.isStreaming)
+        for observer in observers {
+            observer.talkLiveText(turnID: signal.turnID, text: signal.text, isStreaming: signal.isStreaming)
+        }
     }
 
-    /// Tell Talk the turn on screen ended (once), after its final text.
+    /// Tell Talk (and speech mode) the turn on screen ended (once), after its
+    /// final text.
     private func signalTalkTurnEnded(_ live: LiveTurn, stopReason: String?) {
-        guard let observer = talkObserver, liveTurn === live else { return }
+        guard !liveObservers.isEmpty, liveTurn === live else { return }
         let id = talkTurnID
         guard endedTalkTurnID != id else { return }
         endedTalkTurnID = id
         signalTalkLiveText(live)
-        observer.talkTurnEnded(turnID: id, stopReason: stopReason)
+        for observer in liveObservers { observer.talkTurnEnded(turnID: id, stopReason: stopReason) }
     }
 
     /// What a consumer does with a frame of a socket that watches an idle
@@ -4527,7 +4550,7 @@ final class SessionDetailViewModel {
             applyToolCard(id: id, meta: meta)
         case .backgroundActivity(let outstanding, let turns):
             backgroundOutstanding = max(0, outstanding)
-            if !turns.isEmpty { talkObserver?.talkBackgroundTurns(turns) }
+            if !turns.isEmpty { for observer in liveObservers { observer.talkBackgroundTurns(turns) } }
         case .statusChanged(.prompting), .userMessage, .permissionRequest, .questionRequest, .planApprovalRequest:
             requestWatchSnapshot(stream: stream, connectionID: conn)
         case .awaitingBackground(let awaiting, _):

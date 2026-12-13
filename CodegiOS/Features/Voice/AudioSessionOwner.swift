@@ -14,6 +14,10 @@ enum AudioSessionUse: String, Sendable {
     case recording
     /// Read aloud: `.playback`, spoken audio.
     case readAloud
+    /// Speech mode reading a session's replies as they stream, and keeping
+    /// the app awake while one is on its way: `.playback`, spoken audio, as
+    /// read aloud.
+    case speechMode
     /// A video, or an audio file from the session, playing: `.playback`.
     case media
     /// Talk: the microphone and the agent's speech on one engine,
