@@ -252,8 +252,8 @@ final class SessionArchiveTests: XCTestCase {
         let archived = try XCTUnwrap(list.conversations.first { $0.id == 12 })
 
         app.actions.setSessionArchived(archived, false)
-        XCTAssertTrue(list.folderGroups(searchText: "").first { $0.folder.id == 1 }?
-            .conversations.contains { $0.id == 12 } ?? false)
+        let folder = list.folderGroups(searchText: "").first { $0.folder.id == 1 }
+        XCTAssertEqual(folder?.conversations.contains { $0.id == 12 }, true)
         XCTAssertFalse(list.archivedSessions(searchText: "").contains { $0.id == 12 })
         let told = await eventually { box.calls("update_conversation_archived").first?.body["archived"] as? Bool == false }
         XCTAssertTrue(told)

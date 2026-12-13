@@ -30,6 +30,21 @@ struct SpacesHomeView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
 
+    init(app: AppModel, cardNamespace: Namespace.ID, showsFilter: Bool = false) {
+        self.app = app
+        self.cardNamespace = cardNamespace
+        self.showsFilter = showsFilter
+        // The scroll starts on the remembered page: set before the first
+        // layout, so the pager never shows (and settles on) the first page
+        // on its way there.
+        let key = app.spaces.shownKey
+        _position = State(initialValue: key)
+        let index = key.flatMap { key in app.spaces.pages.firstIndex { $0.key == key } } ?? 0
+        let pager = SpacePagerState()
+        pager.place(at: index)
+        _pager = State(initialValue: pager)
+    }
+
     private var spaces: SpacesModel { app.spaces }
 
     var body: some View {
@@ -146,7 +161,11 @@ struct SpacesHomeView: View {
 
     private func pagerView(_ pages: [SpacePage]) -> some View {
         ScrollView(.horizontal) {
-            LazyHStack(spacing: 0) {
+            // Every page is made up front (not lazily), so the neighbours of
+            // the page shown are already laid out when a swipe reveals them.
+            // A page's rows are lazy, so each builds only what its own screen
+            // shows.
+            HStack(spacing: 0) {
                 ForEach(pages) { page in
                     SpacePageView(page: page, app: app, cardNamespace: cardNamespace, insets: insets)
                         .containerRelativeFrame(.horizontal)

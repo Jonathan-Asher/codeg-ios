@@ -283,8 +283,8 @@ final class SpacesScreenshotTests: XCTestCase {
         var found: UIScrollView?
         func walk(_ view: UIView) {
             if found != nil { return }
-            if let scroll = view as? UIScrollView, scroll.contentSize.height > scroll.bounds.height,
-               scroll.contentSize.width <= scroll.bounds.width + 1 {
+            if let scroll = view as? UIScrollView, scroll.contentSize.width <= scroll.bounds.width + 1,
+               scroll.bounds.height > window.bounds.height * 0.5 {
                 let frame = scroll.convert(scroll.bounds, to: window)
                 if abs(frame.minX) < 2, frame.width > window.bounds.width * 0.9 {
                     found = scroll
@@ -363,7 +363,7 @@ private struct LongPressHost: View {
 /// it, the shot is skipped rather than failed.
 @MainActor
 enum MenuShot {
-    static var rowFrame: CGRect = .zero
+    nonisolated(unsafe) static var rowFrame: CGRect = .zero
 
     static func capture<Content: View>(_ name: String, _ style: UIUserInterfaceStyle,
                                        @ViewBuilder _ content: () -> Content) throws {

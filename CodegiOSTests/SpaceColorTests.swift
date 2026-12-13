@@ -232,6 +232,11 @@ final class SpaceColorTests: XCTestCase {
         let half = red.mixed(with: blue, 0.5)
         XCTAssertGreaterThan(half.r, 0.3)
         XCTAssertGreaterThan(half.b, 0.3)
-        XCTAssertLessThan(half.g, 0.3, "between red and blue lies purple, not grey")
+        // Between red and blue lies purple, not grey: the mix keeps color
+        // (OKLab's midpoint is about oklch(0.54 0.13 316)).
+        let mixed = SpaceColors.oklch(linearR: SpaceColors.toLinear(half.r), g: SpaceColors.toLinear(half.g),
+                                      b: SpaceColors.toLinear(half.b))
+        XCTAssertGreaterThan(mixed.c, 0.1, "between red and blue lies purple, not grey")
+        XCTAssertTrue((290...340).contains(mixed.h), "a purple hue, got \(mixed.h)")
     }
 }
