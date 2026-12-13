@@ -68,7 +68,7 @@ final class SpeechModeEngine: SpeechModeAudio {
         if isHolding { return }
         claim()
         do {
-            try owner.acquire(.speechMode) { try buildEngine() }
+            try acquireAndBuild()
         } catch {
             Self.log.error("Speech mode's audio didn't start: \(AudioErrorText(error).logLine, privacy: .public)")
             Breadcrumbs.add("speechMode.audio.start_failed")
@@ -109,7 +109,7 @@ final class SpeechModeEngine: SpeechModeAudio {
         // The engine stopped (an interruption, a route change): the session
         // is activated again and a new engine built; what was queued is gone.
         do {
-            try owner.acquire(.speechMode) { try buildEngine() }
+            try acquireAndBuild()
         } catch {
             Self.log.error("Speech mode's audio didn't come back: \(AudioErrorText(error).logLine, privacy: .public)")
             throw error
@@ -157,6 +157,16 @@ final class SpeechModeEngine: SpeechModeAudio {
     }
 
     // MARK: - The engine
+
+    /// Activate the session for speech mode (nothing happens when it is
+    /// active for it already) and build the engine, with the owner's one
+    /// retry after a clean deactivate. The owner runs the build at once, on
+    /// this (the main) thread.
+    private func acquireAndBuild() throws {
+        try owner.acquire(.speechMode) {
+            try MainActor.assumeIsolated { try self.buildEngine() }
+        }
+    }
 
     private func buildEngine() throws {
         teardownEngine()
@@ -323,7 +333,7 @@ final class SpeechModeEngine: SpeechModeAudio {
         Self.log.notice("Speech mode's engine stopped; starting it again")
         Breadcrumbs.add("speechMode.audio.restart")
         do {
-            try owner.acquire(.speechMode) { try buildEngine() }
+            try acquireAndBuild()
             onEvent?(.restarted)
         } catch {
             Self.log.error("Speech mode's audio stopped: \(AudioErrorText(error).logLine, privacy: .public)")
