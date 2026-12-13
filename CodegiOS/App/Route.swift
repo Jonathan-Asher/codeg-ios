@@ -55,6 +55,8 @@ enum SessionGroup: Hashable {
     case pinned
     case folder(Int)
     case other
+    /// The sessions archived on their own.
+    case archived
 
     /// Pairs the card with the pushed list for the zoom transition.
     var transitionID: String {
@@ -62,6 +64,7 @@ enum SessionGroup: Hashable {
         case .pinned: return "pinned"
         case .folder(let id): return "folder-\(id)"
         case .other: return "other"
+        case .archived: return "archived-sessions"
         }
     }
 }

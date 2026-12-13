@@ -31,6 +31,14 @@ final class SessionListViewModel {
     /// Full, unfiltered conversation list as returned by the server. Grouping /
     /// search ordering is applied at the derived-data accessors below.
     private(set) var conversations: [ConversationSummary] = []
+    /// What each session waits on (`list_conversation_attention`), as the
+    /// last load brought it. The selected server's also goes to
+    /// ``AttentionStore`` (`publishesAttention`); another server's rows read
+    /// it from here.
+    private(set) var attention: [Int: String] = [:]
+    /// Whether the loads hand their attention to ``AttentionStore`` (and
+    /// their outcome to the app's link state): the selected server's list.
+    @ObservationIgnored private(set) var publishesAttention = true
 
     /// `true` while the initial full-screen load is in flight (drives the
     /// loader vs. list decision). Refreshes do NOT set this — they keep the
@@ -66,7 +74,7 @@ final class SessionListViewModel {
     @ObservationIgnored private var observedEndpoint: String?
     /// A list shown again (back from a session, a tab switch) takes a load
     /// that finished this recently instead of reading anew.
-    static let reuseWindow: TimeInterval = 10
+    nonisolated static let reuseWindow: TimeInterval = 10
 
     init(client: CodegClient) {
         self.client = client
@@ -117,6 +125,16 @@ final class SessionListViewModel {
     /// still has rows). The next fetch also clears it.
     func dismissError() { error = nil }
 
+    /// Whether this is the selected server's list: its attention goes to
+    /// ``AttentionStore`` and its loads to the app's link state. Another
+    /// server's list (the Sessions pager keeps one per server) keeps both to
+    /// itself.
+    func setPublishesAttention(_ publishes: Bool) {
+        publishesAttention = publishes
+        linkStatus = publishes ? .shared : nil
+        if publishes { AttentionStore.shared.update(attention) }
+    }
+
     // MARK: - Derived data
 
     /// One folder and the (non-pinned) conversations shown under its group.
@@ -162,7 +180,7 @@ final class SessionListViewModel {
     /// Pinned conversations across all folders, most-recently-pinned first,
     /// after applying the search filter.
     func pinned(searchText: String) -> [ConversationSummary] {
-        matching(conversations.filter(\.isPinned), searchText)
+        matching(listed.filter(\.isPinned), searchText)
             .sorted { ($0.pinnedAt ?? .distantPast) > ($1.pinnedAt ?? .distantPast) }
     }
 
@@ -179,7 +197,7 @@ final class SessionListViewModel {
         // root folder's header (matching the web), not a hidden worktree row.
         let map = childToParent
         let archivedIDs = archivedFolderIDs
-        let unpinnedByGroup = Dictionary(grouping: conversations.filter { !$0.isPinned }) {
+        let unpinnedByGroup = Dictionary(grouping: listed.filter { !$0.isPinned }) {
             FolderVisibility.mergedFolderId($0.folderId, childToParent: map)
         }
         return sortedFolders.compactMap { folder in
@@ -198,11 +216,27 @@ final class SessionListViewModel {
     func ungrouped(searchText: String) -> [ConversationSummary] {
         let map = childToParent
         let known = Set(sortedFolders.map(\.id))
-        return matching(conversations.filter {
+        return matching(listed.filter {
             !$0.isPinned && !known.contains(FolderVisibility.mergedFolderId($0.folderId, childToParent: map))
         }, searchText)
         .sorted { $0.recency > $1.recency }
     }
+
+    /// The sessions the normal lists show: all but those archived on their
+    /// own (``ConversationSummary/isArchived``), which go under the folded
+    /// "Archived" row instead.
+    private var listed: [ConversationSummary] { conversations.filter { !$0.isArchived } }
+
+    /// The sessions archived on their own, most recent first, after the
+    /// search filter: the folded "Archived" row's. Empty on a server that
+    /// can't archive a single session.
+    func archivedSessions(searchText: String) -> [ConversationSummary] {
+        matching(conversations.filter(\.isArchived), searchText)
+            .sorted { $0.recency > $1.recency }
+    }
+
+    /// Whether the server archives single sessions (it sent `archived_at`).
+    var sessionArchiveSupported: Bool { conversations.contains(where: \.archiveReported) }
 
     private func trimmed(_ s: String) -> String {
         s.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -228,15 +262,45 @@ final class SessionListViewModel {
     func setPinned(_ conversation: ConversationSummary, pinned: Bool) async {
         guard let idx = conversations.firstIndex(where: { $0.id == conversation.id }) else { return }
         let previous = conversations[idx].pinnedAt
+        let previousArchive = conversations[idx].archivedAt
         conversations[idx].pinnedAt = pinned ? Date() : nil
+        // Pinning an archived session takes it out of the archive (the server
+        // does the same).
+        if pinned { conversations[idx].archivedAt = nil }
         do {
             try await client.setPinned(conversationId: conversation.id, pinned: pinned)
         } catch {
             if let i = conversations.firstIndex(where: { $0.id == conversation.id }) {
                 conversations[i].pinnedAt = previous
+                conversations[i].archivedAt = previousArchive
             }
             self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
+    }
+
+    // MARK: - Archiving one session
+
+    /// Show a session archived (or not) at once. Archiving also clears its
+    /// pin, as the server does. Returns what it was, for putting it back.
+    @discardableResult
+    func setArchivedLocally(_ conversationID: Int, archived: Bool)
+        -> (archivedAt: Date?, pinnedAt: Date?)? {
+        guard let idx = conversations.firstIndex(where: { $0.id == conversationID }) else { return nil }
+        let before = (conversations[idx].archivedAt, conversations[idx].pinnedAt)
+        if archived {
+            conversations[idx].archivedAt = before.0 ?? Date()
+            conversations[idx].pinnedAt = nil
+        } else {
+            conversations[idx].archivedAt = nil
+        }
+        return before
+    }
+
+    /// Put back what ``setArchivedLocally(_:archived:)`` changed.
+    func restoreArchive(_ conversationID: Int, archivedAt: Date?, pinnedAt: Date?) {
+        guard let idx = conversations.firstIndex(where: { $0.id == conversationID }) else { return }
+        conversations[idx].archivedAt = archivedAt
+        conversations[idx].pinnedAt = pinnedAt
     }
 
     // MARK: - Loading
@@ -275,12 +339,27 @@ final class SessionListViewModel {
         await fetch(isInitial: false)
     }
 
+    /// A background refresh of a list another pulse may have just loaded
+    /// (the Sessions pager's, for the servers that aren't selected): a load
+    /// that finished within ``pulseReuseWindow`` is taken as it is.
+    func pulse() async {
+        guard !isBusy else { return }
+        if !hasLoaded {
+            await fetch(isInitial: true)
+        } else {
+            await fetch(isInitial: false, reuse: true, maxAge: Self.pulseReuseWindow)
+        }
+    }
+
+    static let pulseReuseWindow: TimeInterval = 20
+
     /// - Parameter force: when `true` (client/endpoint changed) the current
     ///   list/folders are cleared so the full-screen loader shows for the new
     ///   endpoint rather than briefly serving the previous server's rows.
     ///   `reuse`: a load of the lists that finished a moment ago
     ///   (``reuseWindow``) is taken as it is.
-    private func fetch(isInitial: Bool, force: Bool = false, reuse: Bool = false) async {
+    private func fetch(isInitial: Bool, force: Bool = false, reuse: Bool = false,
+                       maxAge: TimeInterval = SessionListViewModel.reuseWindow) async {
         fetchGeneration += 1
         let token = fetchGeneration
         if force {
@@ -291,6 +370,7 @@ final class SessionListViewModel {
             openFoldersLoaded = false
             groups = []
             conversations = []
+            attention = [:]
             savedCopyDate = nil
             lastLoadedAt = nil
             serverUnreachable = false
@@ -320,7 +400,7 @@ final class SessionListViewModel {
 
         // Independent reads, each with its own retry; one failing no longer
         // fails the whole refresh. Shared with the Activity pulse.
-        let result = await loader.load(client: client, maxAge: reuse ? Self.reuseWindow : 0)
+        let result = await loader.load(client: client, maxAge: reuse ? maxAge : 0)
 
         // A newer fetch superseded this one, or the view went away — discard.
         guard token == fetchGeneration else { return }
@@ -356,7 +436,8 @@ final class SessionListViewModel {
         if let loaded = result.openFolders { openFolders = loaded; openFoldersLoaded = true }
         if let loaded = result.conversations { conversations = loaded }
         if let loaded = result.groups { groups = loaded }
-        AttentionStore.shared.update(result.attention)
+        if let loaded = result.attention, loaded != attention { attention = loaded }
+        if publishesAttention { AttentionStore.shared.update(result.attention) }
     }
 
     /// A load brought the lists: whatever failed before is over.
@@ -408,7 +489,8 @@ final class SessionListViewModel {
         }
         conversations = saved.conversations
         groups = saved.groups
-        AttentionStore.shared.update(saved.attention)
+        if let saved = saved.attention { attention = saved }
+        if publishesAttention { AttentionStore.shared.update(saved.attention) }
         hasLoaded = true
         error = nil
         savedCopyDate = saved.savedAt

@@ -90,7 +90,8 @@ struct SessionDetailView: View {
                 title: navTitle,
                 activity: model.summary == nil ? nil : model.activity,
                 agentName: model.agentTypeForUI.displayName,
-                critical: model.summary?.critical == true
+                critical: model.summary?.critical == true,
+                archived: model.isArchived
             )
         }
         // The agent avatar (formerly in the compose bar) sits to the right of
@@ -885,6 +886,11 @@ private struct SessionActionsMenu: View {
                     Label("Unpin", systemImage: "pin.slash")
                 } else {
                     Label("Pin", systemImage: "pin")
+                }
+            }
+            if model.archiveSupported {
+                SessionArchiveMenuItem(archived: model.isArchived) {
+                    Task { await model.setArchived(!model.isArchived) }
                 }
             }
             if fork != .hidden {

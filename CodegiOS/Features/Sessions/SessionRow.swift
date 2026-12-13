@@ -42,6 +42,9 @@ struct SessionRow: View {
     /// the selected server. A row of another server (All Servers) offers
     /// Open and Copy Title only.
     var offersSessionActions = true
+    /// A space page's items: Move to Space…, Add to Space…, Remove from
+    /// the space.
+    var spaceMenu: SpaceRowMenu?
 
     @ScaledMetric(relativeTo: .headline) private var avatarSize: CGFloat = 34
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -68,11 +71,21 @@ struct SessionRow: View {
                     if let actions, actions.offersMove(conversation) {
                         Button("Move to Project…") { actions.requestMove(conversation) }
                     }
+                    if let move = spaceMenu?.move { Button("Move to Space…", action: move) }
+                    if let add = spaceMenu?.add { Button("Add to Space…", action: add) }
+                    if let remove = spaceMenu?.remove, let name = spaceMenu?.spaceName {
+                        Button("Remove from “\(name)”", action: remove)
+                    }
                     if let pin = pinAction {
                         Button(action: pin) { pinLabel }
                     }
                     if let actions, let critical = CriticalSessionRules.action(for: conversation) {
                         Button(critical.title) { actions.toggleCritical(conversation) }
+                    }
+                    if let actions, conversation.archiveReported {
+                        Button(conversation.isArchived ? "Unarchive Session" : "Archive Session") {
+                            actions.setSessionArchived(conversation, !conversation.isArchived)
+                        }
                     }
                 }
         } else {
@@ -85,9 +98,10 @@ struct SessionRow: View {
     }
 
     /// The long-press menu: Open, Fork Session (greyed out with the reason
-    /// when it can't be taken now), Move to Project, Pin or Unpin, Mark as
-    /// Critical, Notification Sound, Copy Title, and the session's folder's
-    /// Archive item.
+    /// when it can't be taken now), Move to Project, the space items, Pin or
+    /// Unpin, Mark as Critical, Notification Sound, Copy Title, Archive (or
+    /// Unarchive) Session where the server can, and the session's folder's
+    /// Archive items.
     @ViewBuilder
     private func menuItems(open: @escaping () -> Void) -> some View {
         Button(action: open) {
@@ -103,6 +117,9 @@ struct SessionRow: View {
             if actions.offersMove(conversation) {
                 MoveToProjectMenuItem { actions.requestMove(conversation) }
             }
+        }
+        if let spaceMenu {
+            SpaceMenuItems(menu: spaceMenu)
         }
         if let pin = pinAction {
             Button(action: pin) { pinLabel }
@@ -122,10 +139,16 @@ struct SessionRow: View {
                 Label("Copy Title", systemImage: "doc.on.doc")
             }
         }
+        if let actions, conversation.archiveReported {
+            Divider()
+            SessionArchiveMenuItem(archived: conversation.isArchived) {
+                actions.setSessionArchived(conversation, !conversation.isArchived)
+            }
+        }
         if let actions, let folder = actions.archiveFolder(for: conversation) {
             let state = actions.archiveState(of: folder)
             if state != .unsupported {
-                Divider()
+                if !conversation.archiveReported { Divider() }
                 FolderArchiveMenuItems(
                     state: state,
                     group: actions.group(of: folder),
@@ -189,6 +212,9 @@ struct SessionRow: View {
 
             if conversation.critical {
                 CriticalFlag()
+            }
+            if conversation.isArchived {
+                ArchivedFlag()
             }
             Text(verbatim: RelativeTime.compact(from: conversation.updatedAt))
                 .font(.subheadline)
@@ -352,6 +378,7 @@ struct SessionRow: View {
         parts.append(RelativeTime.spoken(from: conversation.updatedAt))
         if conversation.isPinned { parts.append(String(localized: "pinned")) }
         if conversation.critical { parts.append(String(localized: "critical session")) }
+        if conversation.isArchived { parts.append(String(localized: "archived")) }
         return parts.joined(separator: ", ")
     }
 }
@@ -552,5 +579,68 @@ struct CriticalFlag: View {
             .font(.system(size: size, weight: .semibold))
             .foregroundStyle(Theme.danger)
             .accessibilityLabel(Text("Critical session"))
+    }
+}
+
+/// The mark on a session archived on its own (found through search or a
+/// link, or listed under "Archived").
+struct ArchivedFlag: View {
+    var size: CGFloat = 11
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "archivebox")
+                .font(.system(size: size, weight: .semibold))
+            Text("Archived")
+                .font(.caption2.weight(.semibold))
+        }
+        .foregroundStyle(Theme.textSecondary)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(Theme.textSecondary.opacity(0.12), in: Capsule())
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Archived session"))
+    }
+}
+
+/// "Archive Session" / "Unarchive Session" in a session's long-press and
+/// detail menus. Offered only by a server that archives single sessions.
+struct SessionArchiveMenuItem: View {
+    let archived: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            if archived {
+                Label("Unarchive Session", systemImage: "arrow.up.bin")
+            } else {
+                Label("Archive Session", systemImage: "archivebox")
+            }
+        }
+    }
+}
+
+/// A session row's space items: "Move to Space…" and "Remove from …" on a
+/// space page, "Add to Space…" for a session no space holds.
+struct SpaceMenuItems: View {
+    let menu: SpaceRowMenu
+
+    var body: some View {
+        if let move = menu.move {
+            Button(action: move) {
+                Label("Move to Space…", systemImage: "rectangle.stack")
+            }
+        }
+        if let add = menu.add {
+            Button(action: add) {
+                Label("Add to Space…", systemImage: "rectangle.stack.badge.plus")
+            }
+        }
+        if let remove = menu.remove, let name = menu.spaceName {
+            Button(role: .destructive, action: remove) {
+                Label("Remove from “\(name)”", systemImage: "rectangle.stack.badge.minus")
+            }
+        }
     }
 }
