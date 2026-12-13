@@ -2312,8 +2312,21 @@ second (`settleIfTurnEnded`), asked for the live snapshot, finalized the turn
 and only then read the transcript. `ReplyReturnTimingTests` replays that
 against a mock server whose every answer and socket step waits a simulated
 round trip (the server's own time for a delta read is 3 to 35 ms on the box);
-CI copies its `REPLY-RETURN` lines into the job summary. The numbers are in
-the changelog entry.
+CI copies its `REPLY-RETURN` lines into the job summary. Until the reply
+showed, with the turn on screen still running in the first frame:
+
+| Round trip | Before | With the push | Without a push |
+|---|---|---|---|
+| 0 ms | 1.58 s | first frame (read in the background: 24 ms) | 0.04 s |
+| 50 ms | 1.82 s | first frame (76 ms) | 0.09 s |
+| 250 ms | 2.86 s | first frame (292 ms) | 0.31 s |
+
+On the box (read-only, 12-13, under load), the reads the return makes:
+what changed with 8 turns back, 5 to 13 KB on the wire (14 to 40 KB of
+JSON), 2 to 32 ms on the server; with 40 turns back (the idle return), 13 to
+36 KB; a fresh tail of 120 turns, 34 to 91 KB, up to 1.2 s on the server for
+a 15,900-turn session not in its cache; `list_folders`, which runs beside
+the transcript read and doesn't hold the reply, 0.5 to 2 s, once 44 s.
 
 **What the app does now.**
 

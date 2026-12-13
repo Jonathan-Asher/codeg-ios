@@ -12,6 +12,23 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Added
 
+- Replies ready when you come back (1.4.17, 2026-12-13). Send a message,
+  leave the app, come back a few minutes later: the reply that finished
+  meanwhile is already on screen, with the turn shown as finished, instead
+  of loading once you're back. When a turn ends, your codeg server wakes
+  the app in the background with the turn's notification, or with a silent
+  push when it sends you no alert (turn alerts off, or "Only when away"
+  while you're at your desk), and the app reads only what changed. A reply
+  still streaming when you leave keeps coming in for the app's first half
+  minute in the background. iOS decides when an app may run in the
+  background: in Low Power Mode, with Background App Refresh off, or after
+  you swipe the app away, the reply loads when you come back, but now
+  without the reconnect and the waits before it. Measured against a mock
+  server whose every answer waits 50 ms: 1.8 s before, on screen at once
+  with the push, 0.09 s without it (at 250 ms: 2.9 s, at once, 0.3 s).
+  Settings › Notifications › Load replies in the background turns it off.
+  Needs a codeg server that sends the reply prefetch; with an older one the
+  app works as before.
 - Search every server at once (1.4.16, 2026-12-10). With two or more codeg servers saved, the
   Search tab looks for sessions and messages on all of them, and each
   result says which server it is on. Results are sorted by how recent or
