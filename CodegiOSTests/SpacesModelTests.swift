@@ -373,4 +373,36 @@ final class SpacesModelTests: XCTestCase {
         XCTAssertTrue(next.state(boxID).fromSavedCopy)
         XCTAssertEqual(next.state(macID).supported, false)
     }
+
+    // MARK: - Sheets
+
+    /// One sheet at a time from the pager: the space list while it shows
+    /// (its editor goes over it), else the editor, else the space picker;
+    /// dismissing clears what was showing.
+    func testThePagerPresentsOneSheetAtATime() async throws {
+        let app = makeApp(box: spacesServer(), mac: oldServer())
+        let spaces = app.spaces
+        await spaces.refreshAll()
+        XCTAssertNil(spaces.pagerSheet)
+
+        spaces.listPresented = true
+        spaces.editor = SpaceEditorRequest(server: boxID, space: nil)
+        guard case .list = spaces.pagerSheet else { return XCTFail("the list stays, the editor goes over it") }
+        spaces.pagerSheet = nil
+        XCTAssertFalse(spaces.listPresented)
+        XCTAssertNil(spaces.editor, "closing the list closes its editor")
+
+        spaces.editor = SpaceEditorRequest(server: boxID, space: nil)
+        guard case .editor = spaces.pagerSheet else { return XCTFail("the editor on its own") }
+        spaces.pagerSheet = nil
+        XCTAssertNil(spaces.editor)
+
+        let list = try XCTUnwrap(spaces.listModel(for: try XCTUnwrap(app.serverStore.servers.first)))
+        await list.reload(client: try XCTUnwrap(app.serverStore.client(for: app.serverStore.servers[0])))
+        let session = try XCTUnwrap(list.conversations.first)
+        spaces.picker = SpacePickerRequest(server: boxID, conversation: session, mode: .add)
+        guard case .picker = spaces.pagerSheet else { return XCTFail("the picker") }
+        spaces.pagerSheet = nil
+        XCTAssertNil(spaces.picker)
+    }
 }

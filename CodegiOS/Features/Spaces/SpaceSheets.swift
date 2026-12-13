@@ -1,6 +1,49 @@
 import SwiftUI
 import UIKit
 
+/// The sheet the pager shows: one at a time from the pager itself. The
+/// editor opened from the space list ("New Space…", a row's edit button)
+/// goes over the list instead (``SpaceListSheet``), since a screen that
+/// already shows a sheet can't show a second one beside it.
+enum SpacePagerSheet: Identifiable {
+    case list
+    case editor(SpaceEditorRequest)
+    case picker(SpacePickerRequest)
+
+    var id: String {
+        switch self {
+        case .list: return "list"
+        case .editor(let request): return "editor-\(request.id)"
+        case .picker(let request): return "picker-\(request.id)"
+        }
+    }
+}
+
+extension SpacesModel {
+    /// What the pager presents now: the space list while it shows (its own
+    /// editor then goes over it), else the editor, else the space picker.
+    var pagerSheet: SpacePagerSheet? {
+        get {
+            if listPresented { return .list }
+            if let editor { return .editor(editor) }
+            if let picker { return .picker(picker) }
+            return nil
+        }
+        set {
+            guard newValue == nil else { return }
+            // Dismissed: clear what was showing.
+            if listPresented {
+                listPresented = false
+                editor = nil
+            } else if editor != nil {
+                editor = nil
+            } else {
+                picker = nil
+            }
+        }
+    }
+}
+
 /// The pager's sheets and confirmations: the space list, the space editor,
 /// the space picker (Move to / Add to Space…) and Remove from Space.
 struct SpaceSheets: ViewModifier {
@@ -9,14 +52,12 @@ struct SpaceSheets: ViewModifier {
     func body(content: Content) -> some View {
         @Bindable var spaces = app.spaces
         content
-            .sheet(isPresented: $spaces.listPresented) {
-                SpaceListSheet(app: app)
-            }
-            .sheet(item: $spaces.editor) { request in
-                SpaceEditorSheet(app: app, request: request)
-            }
-            .sheet(item: $spaces.picker) { request in
-                SpacePickerSheet(app: app, request: request)
+            .sheet(item: $spaces.pagerSheet) { sheet in
+                switch sheet {
+                case .list: SpaceListSheet(app: app)
+                case .editor(let request): SpaceEditorSheet(app: app, request: request)
+                case .picker(let request): SpacePickerSheet(app: app, request: request)
+                }
             }
             .confirmationDialog(
                 spaces.removal.map { removalTitle($0) } ?? "",
@@ -74,6 +115,9 @@ struct SpaceListSheet: View {
                 }
             }
             .environment(\.editMode, $editMode)
+            .sheet(item: Binding(get: { spaces.editor }, set: { spaces.editor = $0 })) { request in
+                SpaceEditorSheet(app: app, request: request)
+            }
             .navigationTitle("Spaces")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -313,8 +357,10 @@ struct SpaceEditorSheet: View {
                                                     icon: icon.isEmpty ? nil : icon)
                 saving = false
                 if made != nil {
+                    // Closes the editor and, when it came from there, the
+                    // space list: the new space shows.
+                    spaces.editor = nil
                     spaces.listPresented = false
-                    dismiss()
                 }
             }
         }
