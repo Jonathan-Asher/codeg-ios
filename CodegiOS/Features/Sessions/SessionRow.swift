@@ -42,6 +42,9 @@ struct SessionRow: View {
     /// the selected server. A row of another server (All Servers) offers
     /// Open and Copy Title only.
     var offersSessionActions = true
+    /// A space page's items: Move to Space…, Add to Space…, Remove from
+    /// the space.
+    var spaceMenu: SpaceRowMenu?
 
     @ScaledMetric(relativeTo: .headline) private var avatarSize: CGFloat = 34
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -67,6 +70,11 @@ struct SessionRow: View {
                     }
                     if let actions, actions.offersMove(conversation) {
                         Button("Move to Project…") { actions.requestMove(conversation) }
+                    }
+                    if let move = spaceMenu?.move { Button("Move to Space…", action: move) }
+                    if let add = spaceMenu?.add { Button("Add to Space…", action: add) }
+                    if let remove = spaceMenu?.remove, let name = spaceMenu?.spaceName {
+                        Button("Remove from “\(name)”", action: remove)
                     }
                     if let pin = pinAction {
                         Button(action: pin) { pinLabel }
@@ -103,6 +111,9 @@ struct SessionRow: View {
             if actions.offersMove(conversation) {
                 MoveToProjectMenuItem { actions.requestMove(conversation) }
             }
+        }
+        if let spaceMenu {
+            SpaceMenuItems(menu: spaceMenu)
         }
         if let pin = pinAction {
             Button(action: pin) { pinLabel }
@@ -552,5 +563,29 @@ struct CriticalFlag: View {
             .font(.system(size: size, weight: .semibold))
             .foregroundStyle(Theme.danger)
             .accessibilityLabel(Text("Critical session"))
+    }
+}
+
+/// A session row's space items: "Move to Space…" and "Remove from …" on a
+/// space page, "Add to Space…" for a session no space holds.
+struct SpaceMenuItems: View {
+    let menu: SpaceRowMenu
+
+    var body: some View {
+        if let move = menu.move {
+            Button(action: move) {
+                Label("Move to Space…", systemImage: "rectangle.stack")
+            }
+        }
+        if let add = menu.add {
+            Button(action: add) {
+                Label("Add to Space…", systemImage: "rectangle.stack.badge.plus")
+            }
+        }
+        if let remove = menu.remove, let name = menu.spaceName {
+            Button(role: .destructive, action: remove) {
+                Label("Remove from “\(name)”", systemImage: "rectangle.stack.badge.minus")
+            }
+        }
     }
 }

@@ -33,6 +33,10 @@ final class AppModel {
     /// environment.
     let actions: SessionActions
 
+    /// The Sessions tab's spaces, every server's, and one session list per
+    /// server (shared by the pages and the group lists pushed from them).
+    let spaces: SpacesModel
+
     /// Who each saved server said it is (`/api/health`), for the `server=`
     /// of `codeg://` session links.
     @ObservationIgnored let serverIdentities: ServerIdentityStore
@@ -44,9 +48,6 @@ final class AppModel {
     /// transcripts; none without a transcript cache).
     @ObservationIgnored private let snapshotCache: ServerSnapshotCache?
 
-    /// The Chats list's model, shared by the list and a group pushed from it.
-    @ObservationIgnored private var chatsList: (server: UUID, model: SessionListViewModel)?
-
     // MARK: - Server selection
 
     private static let lastServerKey = "codeg.lastSelectedServerID"
@@ -56,6 +57,7 @@ final class AppModel {
             guard oldValue != selectedServerID else { return }
             resetServerScopedState()
             defaults.set(selectedServerID?.uuidString, forKey: Self.lastServerKey)
+            spaces.selectedServerChanged(to: selectedServerID)
         }
     }
 
@@ -298,10 +300,12 @@ final class AppModel {
 
     init(serverStore: ServerStore? = nil, defaults: UserDefaults = .standard,
          sessions: SessionModelStore? = nil, transcriptCache: TranscriptCache? = .shared,
-         readingPositions: ReadingPositionStore? = .shared) {
+         readingPositions: ReadingPositionStore? = .shared, spacesCache: SpacesCache? = .shared) {
         let store = serverStore ?? ServerStore()
         self.serverStore = store
         self.defaults = defaults
+        self.spaces = SpacesModel(serverStore: store, defaults: defaults,
+                                  cache: transcriptCache == nil ? nil : spacesCache)
         self.readingPositions = readingPositions
         let sessionStore = sessions ?? SessionModelStore()
         sessionStore.transcriptCache = transcriptCache
@@ -323,6 +327,9 @@ final class AppModel {
         allServers.snapshotCache = snapshotCache
         allServers.connectivity = .shared
         actions.app = self
+        spaces.app = self
+        spaces.snapshotCache = snapshotCache
+        spaces.connectivity = .shared
         // Talk asks what the session's sub-agents wait on from this list.
         TalkCenter.shared.pendingItems = pending
         let activity = self.activity
@@ -336,6 +343,7 @@ final class AppModel {
         activity.changeFeed = transcriptCache == nil ? nil : .shared
         store.onChange = { [weak self] in
             self?.serversRevision &+= 1
+            self?.spaces.pruneServers()
             self?.pruneTranscriptCache()
             if let self { self.serverIdentities.prune(keeping: Set(self.serverStore.servers.map(\.id))) }
         }
@@ -636,14 +644,30 @@ final class AppModel {
 
     // MARK: - Chats list
 
-    /// The Chats list's model for `server`, shared by the list and the
-    /// group screens pushed from it.
+    /// The session list of `server`, shared by its space pages and the
+    /// group screens pushed from them (one per server, kept across server
+    /// switches so a page never reloads to show).
     func sessionListModel(server: ServerProfile, client: CodegClient) -> SessionListViewModel {
-        if let chatsList, chatsList.server == server.id { return chatsList.model }
-        let model = SessionListViewModel(client: client)
-        model.useServices(snapshotCache: snapshotCache, connectivity: .shared, linkStatus: .shared)
-        chatsList = (server.id, model)
-        return model
+        spaces.listModel(for: server, client: client)
+    }
+
+    /// Open a session from a space page: its server is selected first when
+    /// it isn't (the page settles on it, as from the server menu).
+    func openFromSpace(_ page: SpacePage, conversationID: Int) {
+        if selectedServerID != page.server.id { spaces.settle(on: page.key) }
+        open(.conversation(conversationID))
+    }
+
+    /// A waiting item from a space page's "Waiting for you".
+    func openPendingFromSpace(_ page: SpacePage, item: PendingItem) {
+        if selectedServerID != page.server.id { spaces.settle(on: page.key) }
+        openPending(item)
+    }
+
+    /// A folder card's full list from a space page.
+    func openGroupFromSpace(_ page: SpacePage, group: SessionGroup) {
+        if selectedServerID != page.server.id { spaces.settle(on: page.key) }
+        open(.sessionGroup(group))
     }
 
     // MARK: - Transcript cache
@@ -686,7 +710,6 @@ final class AppModel {
         activity.reset()
         sessions.removeAll()
         prefetcher.reset()
-        chatsList = nil
         AttentionStore.shared.clear()
         pending.reset()
     }

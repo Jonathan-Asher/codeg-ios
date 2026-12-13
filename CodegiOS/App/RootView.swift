@@ -319,58 +319,10 @@ struct RootView: View {
         }
     }
 
-    @ViewBuilder
+    /// The Chats tab's root: the spaces pager, every server's spaces side
+    /// by side (a server without spaces has one page with its list).
     private var chatsRoot: some View {
-        Group {
-            if let server = model.selectedServer, let client = model.serverStore.client(for: server) {
-                SessionListView(
-                    server: server,
-                    client: client,
-                    viewModel: model.sessionListModel(server: server, client: client),
-                    selectedConversationID: $model.selectedConversationID,
-                    onOpen: { model.open(.conversation($0)) },
-                    onOpenGroup: { model.open(.sessionGroup($0)) },
-                    cardNamespace: chatsCardNamespace,
-                    onNewSession: { model.open(.newSession(NewSessionRequest())) },
-                    // The big left title IS the switcher (tappable in place), so
-                    // SessionListView owns the title menu here; no inlineLarge +
-                    // toolbarTitleMenu on this Group anymore.
-                    serverSwitcher: .init(
-                        servers: model.serverStore.servers,
-                        selection: $model.selectedServerID,
-                        onManage: { model.serversSheetPresented = true }
-                    ),
-                    markedConversationID: model.markedConversationID,
-                    pending: model.pending,
-                    onOpenPending: { model.openPending($0) },
-                    fallback: serverFallback
-                )
-                .id(server.id)
-            } else if model.selectedServer != nil {
-                ColumnPlaceholder(
-                    icon: "key.slash",
-                    title: "Server Unavailable",
-                    message: "This server's token is missing. Edit the server to re-enter it.",
-                    actionTitle: "Manage Servers",
-                    action: { model.serversSheetPresented = true }
-                )
-                .navigationTitle(model.selectedServer?.name ?? "Codeg")
-                .toolbarTitleDisplayMode(.inlineLarge)
-                .toolbarTitleMenu { serverSwitcherMenu }
-            } else {
-                // No server selected (e.g. the active server was just deleted).
-                // Server management now lives only in the title menu / this sheet
-                // — Settings no longer lists servers — so offer it right here.
-                ColumnPlaceholder(
-                    icon: "bubble.left.and.bubble.right",
-                    title: "No Server Selected",
-                    message: "Choose a server, or add a new one.",
-                    actionTitle: "Manage Servers",
-                    action: { model.serversSheetPresented = true }
-                )
-                .navigationTitle("Codeg")
-            }
-        }
+        SpacesHomeView(app: model, cardNamespace: chatsCardNamespace)
     }
 
     private var projectsTab: some View {
@@ -480,27 +432,7 @@ struct RootView: View {
     private var contentRoot: some View {
         switch model.sidebarSection {
         case .chats:
-            if let server = model.selectedServer, let client = model.serverStore.client(for: server) {
-                SessionListView(
-                    server: server,
-                    client: client,
-                    viewModel: model.sessionListModel(server: server, client: client),
-                    selectedConversationID: $model.selectedConversationID,
-                    onOpenGroup: { model.open(.sessionGroup($0)) },
-                    cardNamespace: chatsCardNamespace,
-                    onNewSession: { model.open(.newSession(NewSessionRequest())) },
-                    pending: model.pending,
-                    onOpenPending: { model.openPending($0) },
-                    fallback: serverFallback
-                )
-                .id(server.id)
-            } else {
-                ColumnPlaceholder(
-                    icon: "bubble.left.and.bubble.right",
-                    title: "No Server Selected",
-                    message: "Choose a server from the sidebar's title menu."
-                )
-            }
+            SpacesHomeView(app: model, cardNamespace: chatsCardNamespace, showsFilter: true)
         case .projects:
             ProjectListView(
                 activity: model.activity,
@@ -568,6 +500,7 @@ struct RootView: View {
                     group: group,
                     viewModel: model.sessionListModel(server: server, client: client),
                     markedID: model.markedConversationID,
+                    hidden: model.spaces.sessionsInAnySpace(server.id),
                     onOpen: { model.open(.conversation($0)) }
                 )
                 .navigationTransition(.zoom(sourceID: group.transitionID, in: chatsCardNamespace))
@@ -645,24 +578,6 @@ struct RootView: View {
         )
     }
 
-    // MARK: - Server switcher
-
-    /// Title menu shared by the compact Chats root and the iPad sidebar: pick
-    /// among saved servers (checkmark via Picker) or open management.
-    @ViewBuilder
-    private var serverSwitcherMenu: some View {
-        Picker("Server", selection: $model.selectedServerID) {
-            ForEach(model.serverStore.servers) { server in
-                Text(server.name).tag(Optional(server.id))
-            }
-        }
-        Divider()
-        // Plain text (no icon): menu button icons render on the trailing edge,
-        // which would sit opposite the picker's leading checkmarks.
-        Button("Manage Servers…") {
-            model.serversSheetPresented = true
-        }
-    }
 }
 
 // MARK: - iPad sidebar
@@ -682,6 +597,7 @@ private struct SplitSidebar: View {
             Label("Activity", systemImage: "waveform")
                 .tag(SidebarSection.activity)
                 .badge(model.activityBadgeCount)
+            SidebarSpaces(model: model)
         }
         .navigationTitle(model.selectedServer?.name ?? "Codeg")
         .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 320)
@@ -706,6 +622,52 @@ private struct SplitSidebar: View {
                 }
                 .tint(Theme.accent)
                 .accessibilityLabel("Settings")
+            }
+        }
+    }
+}
+
+/// The sidebar's space menu: every server's spaces; a tap shows that space
+/// in the Chats column.
+private struct SidebarSpaces: View {
+    let model: AppModel
+
+    var body: some View {
+        let pages = model.spaces.pages
+        let badges = model.spaces.badges(for: pages)
+        let shown = model.spaces.shownKey
+        ForEach(model.serverStore.servers) { server in
+            let serverPages = pages.filter { $0.server.id == server.id && !$0.isList }
+            if !serverPages.isEmpty {
+                Section {
+                    ForEach(serverPages) { page in
+                        Button {
+                            model.sidebarSection = .chats
+                            model.spaces.show(page.key, animated: false)
+                        } label: {
+                            HStack(spacing: 10) {
+                                SpaceIcon(space: page.space, size: 20)
+                                Text(verbatim: page.title)
+                                    .foregroundStyle(Theme.textPrimary)
+                                    .lineLimit(1)
+                                Spacer(minLength: 4)
+                                if badges[page.key]?.hasWaiting == true {
+                                    Image(systemName: "hand.raised.fill")
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.warning)
+                                }
+                                if page.key == shown, model.sidebarSection == .chats {
+                                    Image(systemName: "checkmark")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(Theme.accent)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } header: {
+                    Text("Spaces · \(server.name)")
+                }
             }
         }
     }

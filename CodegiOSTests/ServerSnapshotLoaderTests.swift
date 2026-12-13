@@ -216,7 +216,7 @@ final class ServerSnapshotLoaderTests: XCTestCase {
         XCTAssertTrue(routed.frames.isEmpty)
         XCTAssertEqual(routed.global?.channel, "conversation://changed")
 
-        let other = #"{"channel": "tabs://changed", "payload": {}}"#
+        let other = #"{"channel": "terminal://exit", "payload": {}}"#
         XCTAssertNil(EventStream.route(Data(other.utf8)).global)
     }
 

@@ -122,6 +122,11 @@ final class SessionModelStore {
         return model
     }
 
+    /// The model kept for the draft of `requestID` (on any server), if any.
+    func draftModel(requestID: UUID) -> SessionDetailViewModel? {
+        entries.first { $0.key.target == .draft(requestID) }?.value.model
+    }
+
     func lease(server: ServerProfile, client: CodegClient, target: Target) -> SessionLease {
         SessionLease(store: self, key: key(server: server, client: client, target: target))
     }

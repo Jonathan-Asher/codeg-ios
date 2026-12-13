@@ -526,8 +526,14 @@ final class EventStream: @unchecked Sendable {
     /// ``setGlobalEventHandler(_:channel:)`` from every socket; the rest of
     /// the firehose is dropped. `app://pending-items` keeps "Waiting for you"
     /// and the badge live; `conversation-draft://changed` brings the message
-    /// bar what was typed on the server's other clients (``DraftSyncCenter``).
-    static let forwardedChannels: Set<String> = [pendingItemsChannel, draftChangedChannel]
+    /// bar what was typed on the server's other clients (``DraftSyncCenter``);
+    /// `spaces://changed`, `space-tabs://changed` and `tabs://changed` keep
+    /// the Sessions pager's spaces and their tabs as the desktop has them
+    /// (``SpacesModel``).
+    static let forwardedChannels: Set<String> = [
+        pendingItemsChannel, draftChangedChannel,
+        "spaces://changed", "space-tabs://changed", "tabs://changed",
+    ]
     static let pendingItemsChannel = "app://pending-items"
     static let draftChangedChannel = "conversation-draft://changed"
 

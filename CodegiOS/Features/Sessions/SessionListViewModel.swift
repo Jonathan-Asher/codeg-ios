@@ -31,6 +31,14 @@ final class SessionListViewModel {
     /// Full, unfiltered conversation list as returned by the server. Grouping /
     /// search ordering is applied at the derived-data accessors below.
     private(set) var conversations: [ConversationSummary] = []
+    /// What each session waits on (`list_conversation_attention`), as the
+    /// last load brought it. The selected server's also goes to
+    /// ``AttentionStore`` (`publishesAttention`); another server's rows read
+    /// it from here.
+    private(set) var attention: [Int: String] = [:]
+    /// Whether the loads hand their attention to ``AttentionStore`` (and
+    /// their outcome to the app's link state): the selected server's list.
+    @ObservationIgnored private(set) var publishesAttention = true
 
     /// `true` while the initial full-screen load is in flight (drives the
     /// loader vs. list decision). Refreshes do NOT set this — they keep the
@@ -66,7 +74,7 @@ final class SessionListViewModel {
     @ObservationIgnored private var observedEndpoint: String?
     /// A list shown again (back from a session, a tab switch) takes a load
     /// that finished this recently instead of reading anew.
-    static let reuseWindow: TimeInterval = 10
+    nonisolated static let reuseWindow: TimeInterval = 10
 
     init(client: CodegClient) {
         self.client = client
@@ -116,6 +124,16 @@ final class SessionListViewModel {
     /// Clears a surfaced error banner (e.g. a failed refresh over a list that
     /// still has rows). The next fetch also clears it.
     func dismissError() { error = nil }
+
+    /// Whether this is the selected server's list: its attention goes to
+    /// ``AttentionStore`` and its loads to the app's link state. Another
+    /// server's list (the Sessions pager keeps one per server) keeps both to
+    /// itself.
+    func setPublishesAttention(_ publishes: Bool) {
+        publishesAttention = publishes
+        linkStatus = publishes ? .shared : nil
+        if publishes { AttentionStore.shared.update(attention) }
+    }
 
     // MARK: - Derived data
 
@@ -275,12 +293,27 @@ final class SessionListViewModel {
         await fetch(isInitial: false)
     }
 
+    /// A background refresh of a list another pulse may have just loaded
+    /// (the Sessions pager's, for the servers that aren't selected): a load
+    /// that finished within ``pulseReuseWindow`` is taken as it is.
+    func pulse() async {
+        guard !isBusy else { return }
+        if !hasLoaded {
+            await fetch(isInitial: true)
+        } else {
+            await fetch(isInitial: false, reuse: true, maxAge: Self.pulseReuseWindow)
+        }
+    }
+
+    static let pulseReuseWindow: TimeInterval = 20
+
     /// - Parameter force: when `true` (client/endpoint changed) the current
     ///   list/folders are cleared so the full-screen loader shows for the new
     ///   endpoint rather than briefly serving the previous server's rows.
     ///   `reuse`: a load of the lists that finished a moment ago
     ///   (``reuseWindow``) is taken as it is.
-    private func fetch(isInitial: Bool, force: Bool = false, reuse: Bool = false) async {
+    private func fetch(isInitial: Bool, force: Bool = false, reuse: Bool = false,
+                       maxAge: TimeInterval = SessionListViewModel.reuseWindow) async {
         fetchGeneration += 1
         let token = fetchGeneration
         if force {
@@ -291,6 +324,7 @@ final class SessionListViewModel {
             openFoldersLoaded = false
             groups = []
             conversations = []
+            attention = [:]
             savedCopyDate = nil
             lastLoadedAt = nil
             serverUnreachable = false
@@ -320,7 +354,7 @@ final class SessionListViewModel {
 
         // Independent reads, each with its own retry; one failing no longer
         // fails the whole refresh. Shared with the Activity pulse.
-        let result = await loader.load(client: client, maxAge: reuse ? Self.reuseWindow : 0)
+        let result = await loader.load(client: client, maxAge: reuse ? maxAge : 0)
 
         // A newer fetch superseded this one, or the view went away — discard.
         guard token == fetchGeneration else { return }
@@ -356,7 +390,8 @@ final class SessionListViewModel {
         if let loaded = result.openFolders { openFolders = loaded; openFoldersLoaded = true }
         if let loaded = result.conversations { conversations = loaded }
         if let loaded = result.groups { groups = loaded }
-        AttentionStore.shared.update(result.attention)
+        if let loaded = result.attention, loaded != attention { attention = loaded }
+        if publishesAttention { AttentionStore.shared.update(result.attention) }
     }
 
     /// A load brought the lists: whatever failed before is over.
@@ -408,7 +443,8 @@ final class SessionListViewModel {
         }
         conversations = saved.conversations
         groups = saved.groups
-        AttentionStore.shared.update(saved.attention)
+        if let saved = saved.attention { attention = saved }
+        if publishesAttention { AttentionStore.shared.update(saved.attention) }
         hasLoaded = true
         error = nil
         savedCopyDate = saved.savedAt

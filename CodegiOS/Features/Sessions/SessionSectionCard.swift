@@ -22,6 +22,13 @@ struct SessionSectionCard: View {
     /// display-only.
     var onOpen: ((Int) -> Void)? = nil
     var onTogglePin: ((ConversationSummary) -> Void)? = nil
+    /// Where each row reads what waits on the user (another server's rows
+    /// read their own server's snapshot).
+    var attention: (ConversationSummary) -> SessionRowAttention = { _ in .shared }
+    /// The rows' app-wide long-press actions (the selected server's only).
+    var offersSessionActions = true
+    /// The rows' space items, on a space page.
+    var spaceMenu: ((ConversationSummary) -> SpaceRowMenu?)? = nil
     /// Header / "Show all" tap → host presents the fullscreen list.
     let onExpand: () -> Void
 
@@ -54,7 +61,10 @@ struct SessionSectionCard: View {
                         folderName: folderName(conv),
                         onTap: onOpen.map { open in { open(conv.id) } },
                         onTogglePin: onTogglePin.map { toggle in { toggle(conv) } },
-                        style: .inset
+                        style: .inset,
+                        attention: attention(conv),
+                        offersSessionActions: offersSessionActions,
+                        spaceMenu: spaceMenu?(conv)
                     )
                     .padding(.horizontal, 6)
                 }
@@ -232,10 +242,13 @@ struct SessionGroupView: View {
     let group: SessionGroup
     let viewModel: SessionListViewModel
     var markedID: Int?
+    /// Sessions the list leaves out: on the Default space page, the ones a
+    /// space holds (listed with their space).
+    var hidden: Set<Int> = []
     let onOpen: (Int) -> Void
 
     var body: some View {
-        let content = SessionGroupContent(group: group, viewModel: viewModel)
+        let content = SessionGroupContent(group: group, viewModel: viewModel, hidden: hidden)
         SessionSectionFullScreen(
             title: content.title,
             tint: content.tint,
@@ -254,12 +267,18 @@ struct SessionGroupView: View {
 struct SessionGroupContent {
     let title: String
     let tint: Color
-    let conversations: [ConversationSummary]
+    private(set) var conversations: [ConversationSummary]
     /// Rows from several folders name their folder.
     let showFolder: Bool
 
     @MainActor
-    init(group: SessionGroup, viewModel: SessionListViewModel) {
+    init(group: SessionGroup, viewModel: SessionListViewModel, hidden: Set<Int> = []) {
+        self.init(unfiltered: group, viewModel: viewModel)
+        if !hidden.isEmpty { conversations = conversations.filter { !hidden.contains($0.id) } }
+    }
+
+    @MainActor
+    private init(unfiltered group: SessionGroup, viewModel: SessionListViewModel) {
         switch group {
         case .pinned:
             title = "Pinned"
