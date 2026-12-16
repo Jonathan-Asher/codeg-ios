@@ -1,0 +1,122 @@
+import SwiftUI
+import UIKit
+import XCTest
+@testable import Codeg
+
+/// Settings › Usage & Subscriptions on the box's real answers
+/// (``UsageFixtures``), through the same window capture as
+/// ``SessionListScreenshotTests``. In `$COMPOSE_SHOTS_DIR`:
+/// `usage-box-<page>-*.png` (the whole screen, page by page, light and dark),
+/// `usage-mac-*.png` (the Mac's mirrored pool after it refused a new order),
+/// `usage-zh-*.png` and `usage-rtl-*.png` (Chinese, right to left),
+/// `usage-reserve-*.png`, `usage-rename-*.png` and `usage-sign-in-*.png`.
+@MainActor
+final class UsageScreenshotTests: XCTestCase {
+    private func loadedModel(_ server: MockCodegServer) async -> UsageModel {
+        let model = UsageMock.model(server)
+        await model.load()
+        XCTAssertNotNil(model.report)
+        XCTAssertNotNil(model.providers)
+        return model
+    }
+
+    private func screen(_ model: UsageModel, name: String = "box") -> some View {
+        NavigationStack {
+            ServerUsageView(serverName: name, host: "127.0.0.1:3080", model: model, autoload: false)
+        }
+    }
+
+    /// The tallest scroll view in the window.
+    private static func scrollView(in view: UIView) -> UIScrollView? {
+        var found: [UIScrollView] = []
+        func walk(_ view: UIView) {
+            if let scroll = view as? UIScrollView { found.append(scroll) }
+            view.subviews.forEach(walk)
+        }
+        walk(view)
+        return found.max { $0.contentSize.height < $1.contentSize.height }
+    }
+
+    /// The screen a page at a time, until its end.
+    private func shootPages<Content: View>(_ name: String, styles: [UIUserInterfaceStyle] = Shot.styles,
+                                           maxPages: Int = 7, _ content: @escaping () -> Content) throws {
+        for style in styles {
+            var atEnd = false
+            for page in 0..<maxPages where !atEnd {
+                try Shot.capture("\(name)-\(page + 1)", style, in: Shot.composeDirectory, prepare: { window in
+                    guard let scroll = Self.scrollView(in: window) else { atEnd = true; return }
+                    let step = scroll.bounds.height - 220
+                    let end = max(0, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)
+                    let target = min(CGFloat(page) * step - scroll.adjustedContentInset.top, end)
+                    if CGFloat(page) * step - scroll.adjustedContentInset.top >= end { atEnd = true }
+                    scroll.setContentOffset(CGPoint(x: 0, y: target), animated: false)
+                }) { content() }
+            }
+        }
+    }
+
+    func testTheBoxsUsage() async throws {
+        let server = UsageMock.server()
+        let model = await loadedModel(server)
+        XCTAssertEqual(model.pool?.accounts.count, 4)
+        try shootPages("usage-box") { self.screen(model) }
+    }
+
+    /// The Mac's pool lists the box's accounts with " ☁", and its server
+    /// refuses a new order for them: the screen shows the server's words.
+    func testTheMacsMirroredPool() async throws {
+        let server = UsageMock.server(plan: UsageFixtures.macPlanUsage)
+        server.on("usage_pool_set_order") { _ in
+            .status(400, #"{"code":"invalid_input","message":"The pool's accounts changed while you were ordering them. Try again."}"#)
+        }
+        let model = await loadedModel(server)
+        await model.move(from: 0, to: 1)
+        XCTAssertEqual(model.notice?.tone, .error)
+        for style in Shot.styles {
+            try Shot.capture("usage-mac", style, in: Shot.composeDirectory) { self.screen(model, name: "Mac") }
+        }
+    }
+
+    func testChineseAndRightToLeft() async throws {
+        let model = await loadedModel(UsageMock.server())
+        try shootPages("usage-zh", styles: [.light], maxPages: 2) {
+            self.screen(model).environment(\.locale, Locale(identifier: "zh-Hans"))
+        }
+        try shootPages("usage-rtl", styles: [.light], maxPages: 2) {
+            self.screen(model)
+                .environment(\.layoutDirection, .rightToLeft)
+                .environment(\.locale, Locale(identifier: "he"))
+        }
+    }
+
+    func testTheSheets() async throws {
+        let server = UsageMock.server()
+        server.on("usage_pool_login_start") { _ in
+            .body(#"{"handle":"h1","url":"https://claude.ai/oauth/authorize?code=true&client_id=abc&state=xyz"}"#)
+        }
+        server.on("usage_pool_login_state") { _ in .body(#""waiting""#) }
+        server.on("usage_pool_login_cancel") { _ in .body("null") }
+        server.on("usage_pool_login_finish") { _ in .body(#"{"ok":false,"reason":"invalid_code","retry":true}"#) }
+        let model = await loadedModel(server)
+        let office = try XCTUnwrap(model.pool?.accounts.first { $0.name == "team-office" })
+        for style in Shot.styles {
+            try Shot.capture("usage-reserve", style, in: Shot.composeDirectory) {
+                PoolReserveSheet(account: office, model: model)
+            }
+            try Shot.capture("usage-rename", style, in: Shot.composeDirectory) {
+                PoolRenameSheet(name: "team-desk", model: model)
+            }
+        }
+        let flow = PoolSignInFlow(mode: .add, transport: server.client)
+        await flow.start()
+        flow.pasted = "http://localhost:54545/callback?code=wrong"
+        await flow.submit()
+        XCTAssertNotNil(flow.retryNote)
+        for style in Shot.styles {
+            try Shot.capture("usage-sign-in", style, in: Shot.composeDirectory) {
+                PoolSignInSheet(flow: flow) { _ in }
+            }
+        }
+        await flow.cancel()
+    }
+}

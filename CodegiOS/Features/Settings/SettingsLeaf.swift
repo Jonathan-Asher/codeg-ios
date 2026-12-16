@@ -22,6 +22,7 @@ enum SettingsLeaf: String, Hashable, CaseIterable, Identifiable {
     case system
     case notifications
     case voice
+    case usage
 
     var id: String { rawValue }
 
@@ -50,6 +51,7 @@ enum SettingsLeaf: String, Hashable, CaseIterable, Identifiable {
         case .system: "System"
         case .notifications: "Notifications"
         case .voice: "Voice"
+        case .usage: "Usage & Subscriptions"
         }
     }
 
@@ -68,6 +70,7 @@ enum SettingsLeaf: String, Hashable, CaseIterable, Identifiable {
         case .system: "gearshape.2.fill"
         case .notifications: "app.badge.fill"
         case .voice: "speaker.wave.2.fill"
+        case .usage: "gauge.with.dots.needle.67percent"
         }
     }
 
@@ -104,6 +107,9 @@ enum SettingsLeaf: String, Hashable, CaseIterable, Identifiable {
             NotificationsSettingsView(store: store)
         case .voice:
             VoiceSettingsView(client: client)
+        case .usage:
+            // Every saved server, each with its own subscriptions and pool.
+            UsageSettingsView(store: store, selectedServerID: selectedServerID)
         }
     }
 }

@@ -4234,6 +4234,78 @@ screens and the key sheet) and `Networking/CodegClient+Keys.swift`.
   and `ServerKeysWireTests` (the exact bodies through the app's client and
   the mock server, the clear-text model provider key not read).
 
+### Usage and subscriptions from the phone
+
+`Features/Settings/Usage/` and `Networking/CodegClient+Usage.swift`, built
+from codeg desktop's Subscription usage page (`src/components/plan-usage/`,
+`src/lib/plan-usage.ts`, `src/lib/limit-resets.ts`,
+`src/lib/antigravity-quota.ts`; checked against fork/solution-plan
+`826ccca8c`). `PlanUsageLogic.swift` is a port of those three libraries, so
+the phone draws the same states from the same numbers; `Models/PlanUsage.swift`
+mirrors their types (`commands/plan_usage.rs`, `commands/usage_pool*.rs`,
+`commands/limit_resets.rs`), every enum-like field kept a string so a new
+word still decodes.
+
+- **Where.** Settings › AI & Agents › Usage & Subscriptions
+  (`codeg://settings/usage`). Like API Keys: more than one saved server lists
+  them, each opening its own screen ("Usage on <server>"), one server opens
+  it directly. Pull to refresh or the toolbar button asks past the server's
+  caches (`force: true`, as the desktop's Refresh); the plan readings and the
+  pool's manage state are read again every minute while the screen is open.
+  The four reads (`get_plan_usage`, `get_provider_usage`, `get_limit_resets`,
+  `usage_pool_manage_info`) go out together and each fills its part when it
+  answers, so asking Grok or Codex's app-server doesn't hold the pool back.
+- **Claude account pool.** Each account in the pool's order (priorities,
+  else the preferred account first), with its position, Serving, its held
+  state (Exhausted, Reserve reached, Over threshold, Cooling down, Failing,
+  Paused) and until when, its reserve, its windows (amber from the pool's
+  switch threshold, the reserve's line on the 5-hour and weekly bars, the
+  part used elsewhere drawn lighter) and the pool's estimate of where the
+  use came from, with the same info text. Notices: the pool's "Reset
+  available", every account exhausted, a stale pool, and a change waiting for
+  maxpool's restart with Restart Now. Where `usage_pool_manage_info` says the
+  server can run maxpool: Move Up / Down / to Top (`usage_pool_set_order`
+  with every Claude account, the new order shown until the pool's next
+  reading and dropped if refused), Reorder Accounts… (a drag list), Use
+  Automatic Routing (`set_order null`, or `set_preferred null` for a pool
+  that only prefers one), Make Preferred (a pool without an order), Pause /
+  Resume, Reserve… (None, 5–25% or a custom whole percent; fixed or released
+  near the reset), Recheck Now, Use Reset per kind of reset (asks first; held
+  back with the reason where it would gain nothing, "Use Reset Anyway" where
+  the limit renews by itself soon), Sign In Again / Reconnect, Rename…
+  (maxpool's name rules checked before sending) and Remove… (destructive
+  confirmation). Add Account and Sign In Again run maxpool's sign-in on the
+  server (`usage_pool_login_start`), open its link in Safari, take the
+  pasted callback address (`_finish`; a refused paste with `retry` stays on
+  the same sign-in), notice a sign-in the server's own browser finished
+  (`_state` every 3 s) and cancel one left open (`_cancel`). Every change
+  says how it applies (live within 15 s, at the restart, or when maxpool
+  next restarts) and reads the pool again.
+- **Refusals.** Usage routes are read with `exchange` and their
+  `AppCommandError` body kept whole (`UsageServerError`): a 409 is codeg's
+  "already exists" here, not a running turn, and a pool reset refusal's
+  `i18n_key` (`pool.resets.error.*`, with `renews_at`) and a Codex one's
+  (`resets.error.*`) say what the desktop says. Anything else shows the
+  server's own message, e.g. the Mac's "The pool's accounts changed while
+  you were ordering them. Try again." for its mirrored (" ☁") accounts.
+- **Other subscriptions.** Claude Code's own reading when no pool stands in
+  for it (and where its resets are used); Codex with its windows, credits
+  and usage-limit resets (`use_limit_reset`, then Continue Now for the
+  sessions it paused); Grok's windows, pay-as-you-go and prepaid credits or
+  why it couldn't be asked; Google Antigravity's model groups or its empty
+  states (CLI not installed, not signed in, an API key, unparsed output with
+  what the CLI printed); Mistral's billing month through Pi with Plan
+  Settings (`set_mistral_plan_settings`); and the agents that report no
+  limits, with codeg's own token counts.
+- **Not here.** The desktop's Token usage page (by session, sub-agent and
+  pool account, `token_usage_*`) is not on the phone yet.
+  `get_claude_plan_settings` is Claude Code's plan-mode settings, not usage.
+- **Tests.** `UsageTests` (`UsageLogicTests`, `UsageModelTests`,
+  `PoolSignInFlowTests`) on the box's real answers (`UsageFixtures`, account
+  names replaced): the desktop's rules, every change's body through the
+  app's client and the mock server, refusals, the sign-in steps.
+  `UsageScreenshotTests` writes `usage-*.png` to the compose screenshots.
+
 ### Language setting
 
 | Setting | Model | Notes |

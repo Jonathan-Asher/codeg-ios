@@ -14533,6 +14533,3878 @@
           }
         }
       }
+    },
+    "An account needs a name." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号需要一个名称。"
+          }
+        }
+      }
+    },
+    "An account name is at most 64 characters." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号名称最多 64 个字符。"
+          }
+        }
+      }
+    },
+    "An account name can’t contain line breaks." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号名称不能包含换行。"
+          }
+        }
+      }
+    },
+    "An account name can’t start with a dash or be only digits." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号名称不能以短横线开头，也不能全是数字。"
+          }
+        }
+      }
+    },
+    "Order saved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顺序已保存"
+          }
+        }
+      }
+    },
+    "New requests are now spread across the accounts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新请求现在会分散到各个账号"
+          }
+        }
+      }
+    },
+    "%@ is now preferred" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "现在优先使用 %@"
+          }
+        }
+      }
+    },
+    "%@ is resumed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 已恢复"
+          }
+        }
+      }
+    },
+    "%@ is paused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 已暂停"
+          }
+        }
+      }
+    },
+    "%@ keeps %@ in reserve" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 预留 %@"
+          }
+        }
+      }
+    },
+    "%@ has no reserve" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 不再预留"
+          }
+        }
+      }
+    },
+    "Renamed to %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已重命名为 %@"
+          }
+        }
+      }
+    },
+    "%@ removed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已移除 %@"
+          }
+        }
+      }
+    },
+    "%@ is signed in again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 已重新登录"
+          }
+        }
+      }
+    },
+    "Account added" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号已添加"
+          }
+        }
+      }
+    },
+    "The pool picks it up within 15 seconds." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号池会在 15 秒内生效。"
+          }
+        }
+      }
+    },
+    "%@ is usable again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 可以再次使用。"
+          }
+        }
+      }
+    },
+    "Read %@ again: nothing to lift yet." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已重新读取 %@：暂时没有可解除的限制。"
+          }
+        }
+      }
+    },
+    "The pool couldn’t read %@’s usage just now." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号池刚才无法读取 %@ 的用量。"
+          }
+        }
+      }
+    },
+    "Reset used on %@: its limits are refilled." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已在 %@ 上使用重置：限额已恢复。"
+          }
+        }
+      }
+    },
+    "That reset on %@ was already used. Nothing changed just now." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 上的这次重置已被使用过，刚才没有任何变化。"
+          }
+        }
+      }
+    },
+    "Couldn’t confirm the reset on %@ went through. Recheck it before trying again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法确认 %@ 上的重置是否成功。请先重新检查再重试。"
+          }
+        }
+      }
+    },
+    "Reset used: your limits are refilled." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已使用重置：限额已恢复。"
+          }
+        }
+      }
+    },
+    "No resets left." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有剩余的重置。"
+          }
+        }
+      }
+    },
+    "1 reset left." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还剩 1 次重置。"
+          }
+        }
+      }
+    },
+    "%@ resets left." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还剩 %@ 次重置。"
+          }
+        }
+      }
+    },
+    "Nothing was used: this reset only works once you reach a limit." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未使用任何重置：这种重置只能在达到限额后使用。"
+          }
+        }
+      }
+    },
+    "Nothing was used: that reset isn’t available any more." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未使用任何重置：该重置已不可用。"
+          }
+        }
+      }
+    },
+    "That reset was already used. Nothing changed just now." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这次重置已被使用过，刚才没有任何变化。"
+          }
+        }
+      }
+    },
+    "Couldn’t confirm the reset went through. If you’re still at the limit in a minute, try again: it won’t use a second reset." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法确认重置是否成功。如果一分钟后仍处于限额，请重试：不会再用掉第二次重置。"
+          }
+        }
+      }
+    },
+    "The pool restarts to apply it once no request is running." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号池会在没有请求运行时重启以应用更改。"
+          }
+        }
+      }
+    },
+    "It applies the next time maxpool restarts." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将在 maxpool 下次重启时生效。"
+          }
+        }
+      }
+    },
+    "That didn’t work: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "操作失败：%@"
+          }
+        }
+      }
+    },
+    "That isn’t the code the page showed. Copy all of it and paste it again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这不是页面显示的代码。请完整复制后重新粘贴。"
+          }
+        }
+      }
+    },
+    "The sign-in was refused. Start again and use a fresh code." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录被拒绝。请重新开始并使用新的代码。"
+          }
+        }
+      }
+    },
+    "The sign-in didn’t finish in time. Start again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录未能及时完成。请重新开始。"
+          }
+        }
+      }
+    },
+    "This sign-in is no longer waiting. Start again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此登录已不再等待。请重新开始。"
+          }
+        }
+      }
+    },
+    "The sign-in didn’t complete. Start again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录未完成。请重新开始。"
+          }
+        }
+      }
+    },
+    "5-hour session" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 小时会话"
+          }
+        }
+      }
+    },
+    "%@ session" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 会话"
+          }
+        }
+      }
+    },
+    "Weekly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每周"
+          }
+        }
+      }
+    },
+    "Weekly · %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每周 · %@"
+          }
+        }
+      }
+    },
+    "Weekly, incl. extra usage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每周（含额外用量）"
+          }
+        }
+      }
+    },
+    "Extra usage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "额外用量"
+          }
+        }
+      }
+    },
+    "Monthly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每月"
+          }
+        }
+      }
+    },
+    "Daily" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每日"
+          }
+        }
+      }
+    },
+    "Current period" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前周期"
+          }
+        }
+      }
+    },
+    "%@ window" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 窗口"
+          }
+        }
+      }
+    },
+    "%@ used" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已用 %@"
+          }
+        }
+      }
+    },
+    "%@ left" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "剩余 %@"
+          }
+        }
+      }
+    },
+    "Reset time unknown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重置时间未知"
+          }
+        }
+      }
+    },
+    "Reset %@ ago — no newer reading yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@前已重置 — 暂无更新的读数"
+          }
+        }
+      }
+    },
+    "Resets in %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@后重置"
+          }
+        }
+      }
+    },
+    "Updated just now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刚刚更新"
+          }
+        }
+      }
+    },
+    "Updated %@ ago" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@前更新"
+          }
+        }
+      }
+    },
+    "1 account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 个账号"
+          }
+        }
+      }
+    },
+    "%@ accounts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 个账号"
+          }
+        }
+      }
+    },
+    "1 session" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 个会话"
+          }
+        }
+      }
+    },
+    "1 call" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 次调用"
+          }
+        }
+      }
+    },
+    "%@ calls" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 次调用"
+          }
+        }
+      }
+    },
+    "1 reset available" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 次重置可用"
+          }
+        }
+      }
+    },
+    "%@ resets available" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 次重置可用"
+          }
+        }
+      }
+    },
+    "Pay-as-you-go" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按量付费"
+          }
+        }
+      }
+    },
+    "%@ of %@ used" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已用 %@ / %@"
+          }
+        }
+      }
+    },
+    "Prepaid credits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预付额度"
+          }
+        }
+      }
+    },
+    "Credits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "额度"
+          }
+        }
+      }
+    },
+    "Asked of Grok itself, through its own billing read" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过 Grok 自身的账单读取询问所得"
+          }
+        }
+      }
+    },
+    "Read from Codex itself" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "读取自 Codex 本身"
+          }
+        }
+      }
+    },
+    "From the newest Codex session log" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来自最新的 Codex 会话日志"
+          }
+        }
+      }
+    },
+    "Last reading saved before codeg restarted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "codeg 重启前保存的最后读数"
+          }
+        }
+      }
+    },
+    "From Claude Code turns in codeg" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来自 codeg 中的 Claude Code 回合"
+          }
+        }
+      }
+    },
+    "As of %@ ago" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "截至 %@前"
+          }
+        }
+      }
+    },
+    "timed out" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "超时"
+          }
+        }
+      }
+    },
+    "key refused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "密钥被拒绝"
+          }
+        }
+      }
+    },
+    "HTTP %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HTTP %@"
+          }
+        }
+      }
+    },
+    "unexpected answer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "意外的响应"
+          }
+        }
+      }
+    },
+    "config unreadable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配置无法读取"
+          }
+        }
+      }
+    },
+    "not reachable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法连接"
+          }
+        }
+      }
+    },
+    "Exhausted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已耗尽"
+          }
+        }
+      }
+    },
+    "Reserve reached" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已达预留"
+          }
+        }
+      }
+    },
+    "Over threshold" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "超过阈值"
+          }
+        }
+      }
+    },
+    "Cooling down" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冷却中"
+          }
+        }
+      }
+    },
+    "Failing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "出错"
+          }
+        }
+      }
+    },
+    "At its limit. The pool sends requests to other accounts until it resets." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已达限额。在重置之前，账号池会把请求发给其他账号。"
+          }
+        }
+      }
+    },
+    "Its %@ reserve is reached. New requests go to the next account until the window resets." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已达到 %@ 的预留。在窗口重置之前，新请求会发给下一个账号。"
+          }
+        }
+      }
+    },
+    "Past the pool’s %@ switch threshold. New requests go to other accounts until the window resets." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已超过账号池 %@ 的切换阈值。在窗口重置之前，新请求会发给其他账号。"
+          }
+        }
+      }
+    },
+    "Benched for a short while after an error or a rate limit." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "因错误或速率限制暂时停用一小段时间。"
+          }
+        }
+      }
+    },
+    "In an error state the pool won’t route to, such as a sign-in that can no longer be refreshed. Check maxpool." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "处于账号池不会路由的错误状态，例如登录已无法刷新。请检查 maxpool。"
+          }
+        }
+      }
+    },
+    "Paused. The pool skips it until it is resumed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已暂停。恢复之前账号池会跳过它。"
+          }
+        }
+      }
+    },
+    "No reserve" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不预留"
+          }
+        }
+      }
+    },
+    "Reserve %@, released near the reset" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预留 %@，临近重置时释放"
+          }
+        }
+      }
+    },
+    "Reserve %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预留 %@"
+          }
+        }
+      }
+    },
+    "1 5-hour reset · refills your 5-hour limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 次 5 小时重置 · 恢复你的 5 小时限额"
+          }
+        }
+      }
+    },
+    "%@ 5-hour resets · each refills your 5-hour limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 次 5 小时重置 · 每次恢复你的 5 小时限额"
+          }
+        }
+      }
+    },
+    "1 weekly reset · refills your weekly limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 次每周重置 · 恢复你的每周限额"
+          }
+        }
+      }
+    },
+    "%@ weekly resets · each refills your weekly limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 次每周重置 · 每次恢复你的每周限额"
+          }
+        }
+      }
+    },
+    "1 %@ reset · refills only your %@ weekly limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 次 %@ 重置 · 只恢复你的 %@ 每周限额"
+          }
+        }
+      }
+    },
+    "%@ %@ resets · each refills only your %@ weekly limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 次 %@ 重置 · 每次只恢复你的 %@ 每周限额"
+          }
+        }
+      }
+    },
+    "1 full reset · refills your 5-hour and weekly limits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 次完整重置 · 恢复你的 5 小时和每周限额"
+          }
+        }
+      }
+    },
+    "%@ full resets · each refills your 5-hour and weekly limits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 次完整重置 · 每次恢复你的 5 小时和每周限额"
+          }
+        }
+      }
+    },
+    "1 reset · what it refills isn’t known" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 次重置 · 不清楚它恢复什么"
+          }
+        }
+      }
+    },
+    "%@ resets · what they refill isn’t known" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 次重置 · 不清楚它们恢复什么"
+          }
+        }
+      }
+    },
+    "5-hour limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 小时限额"
+          }
+        }
+      }
+    },
+    "weekly limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每周限额"
+          }
+        }
+      }
+    },
+    "5-hour and weekly limits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 小时和每周限额"
+          }
+        }
+      }
+    },
+    "limits it covers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它覆盖的限额"
+          }
+        }
+      }
+    },
+    "Use 1 %@ reset on %@? It refills only the weekly limit for %@ models, not your general weekly limit, and can’t be undone." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 %2$@ 上使用 1 次 %1$@ 重置？它只恢复 %3$@ 模型的每周限额，不恢复你的总每周限额，且无法撤销。"
+          }
+        }
+      }
+    },
+    "Use 1 reset on %@? It refills the %@ now and can’t be undone." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 %@ 上使用 1 次重置？它会立即恢复%@，且无法撤销。"
+          }
+        }
+      }
+    },
+    "This account is at its general weekly limit: this reset frees up only what %@ models used of it this week." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此账号已达总每周限额：这次重置只会释放 %@ 模型本周所用的部分。"
+          }
+        }
+      }
+    },
+    "Its limit renews by itself at %@ (in %@) anyway, so a reset now is mostly wasted." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它的限额会在 %@（%@后）自动恢复，所以现在重置基本是浪费。"
+          }
+        }
+      }
+    },
+    "Its limit renews by itself soon anyway, so a reset now is mostly wasted." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它的限额很快会自动恢复，所以现在重置基本是浪费。"
+          }
+        }
+      }
+    },
+    "1 hour" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 小时"
+          }
+        }
+      }
+    },
+    "%@ hours" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 小时"
+          }
+        }
+      }
+    },
+    "The pool holds resets back within %@ of an account’s own renewal; this one goes ahead only because you ask." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号池会在账号自动恢复前 %@ 内暂缓重置；这次是因为你要求才继续。"
+          }
+        }
+      }
+    },
+    "Account pool" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号池"
+          }
+        }
+      }
+    },
+    "Stale" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已过时"
+          }
+        }
+      }
+    },
+    "%@ serving" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 正在服务"
+          }
+        }
+      }
+    },
+    "no account serving" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有账号在服务"
+          }
+        }
+      }
+    },
+    "next reset in %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下次重置在 %@后"
+          }
+        }
+      }
+    },
+    "Order: new requests go to the first account that can take them, from the top" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顺序：新请求从上往下发给第一个能接收的账号"
+          }
+        }
+      }
+    },
+    "Routing: automatic — new requests are spread across the accounts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "路由：自动 — 新请求分散到各个账号"
+          }
+        }
+      }
+    },
+    "Routing: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "路由：%@"
+          }
+        }
+      }
+    },
+    "Reorder Accounts…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "调整账号顺序…"
+          }
+        }
+      }
+    },
+    "Use Automatic Routing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用自动路由"
+          }
+        }
+      }
+    },
+    "Account pool actions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号池操作"
+          }
+        }
+      }
+    },
+    "Reset available: %@ is at its limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有可用重置：%@ 已达限额"
+          }
+        }
+      }
+    },
+    "Use Reset" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用重置"
+          }
+        }
+      }
+    },
+    "Every account is at its limit. The first frees up in %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所有账号都已达限额。第一个将在 %@后释放。"
+          }
+        }
+      }
+    },
+    "Every account is at its limit." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所有账号都已达限额。"
+          }
+        }
+      }
+    },
+    "The pool isn’t answering (%@). Showing its reading from %@ ago." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号池没有响应（%@）。显示 %@前的读数。"
+          }
+        }
+      }
+    },
+    "An account change applies when the pool restarts, once no request is running." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号更改将在账号池重启时生效（待没有请求运行时）。"
+          }
+        }
+      }
+    },
+    "Restart Now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "立即重启"
+          }
+        }
+      }
+    },
+    "An account change applies the next time maxpool restarts. codeg cannot restart this pool." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号更改将在 maxpool 下次重启时生效。codeg 无法重启这个账号池。"
+          }
+        }
+      }
+    },
+    "It describes whichever pool account served the last turn, so it can disagree with the accounts above." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它描述的是上一回合服务的账号池账号，因此可能与上面的账号不一致。"
+          }
+        }
+      }
+    },
+    "Last reading the agent reported" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体报告的最后读数"
+          }
+        }
+      }
+    },
+    "Position %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第 %@ 位"
+          }
+        }
+      }
+    },
+    "Set the reserve" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置预留"
+          }
+        }
+      }
+    },
+    "Sign-in can no longer be refreshed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录已无法刷新"
+          }
+        }
+      }
+    },
+    "No usage reading yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂无用量读数"
+          }
+        }
+      }
+    },
+    "Serving" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在服务"
+          }
+        }
+      }
+    },
+    "At limit until %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "限额持续到 %@"
+          }
+        }
+      }
+    },
+    "Back in %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@后恢复"
+          }
+        }
+      }
+    },
+    "Recheck Now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "立即重新检查"
+          }
+        }
+      }
+    },
+    "Move Up" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上移"
+          }
+        }
+      }
+    },
+    "Move Down" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下移"
+          }
+        }
+      }
+    },
+    "Move to Top" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移到顶部"
+          }
+        }
+      }
+    },
+    "Make Preferred" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设为优先"
+          }
+        }
+      }
+    },
+    "Pause" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂停"
+          }
+        }
+      }
+    },
+    "Resume" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢复"
+          }
+        }
+      }
+    },
+    "Reserve…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预留…"
+          }
+        }
+      }
+    },
+    "Reconnect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新连接"
+          }
+        }
+      }
+    },
+    "Sign In Again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新登录"
+          }
+        }
+      }
+    },
+    "Remove…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除…"
+          }
+        }
+      }
+    },
+    "Actions for %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 的操作"
+          }
+        }
+      }
+    },
+    "Usage check failing (HTTP %@) — numbers may be out of date" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用量检查失败（HTTP %@）— 数字可能已过时"
+          }
+        }
+      }
+    },
+    "Usage check failing — numbers may be out of date" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用量检查失败 — 数字可能已过时"
+          }
+        }
+      }
+    },
+    "Usage last updated %@ ago — usage check failing (HTTP %@)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用量最后更新于 %@前 — 用量检查失败（HTTP %@）"
+          }
+        }
+      }
+    },
+    "Usage last updated %@ ago — usage check failing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用量最后更新于 %@前 — 用量检查失败"
+          }
+        }
+      }
+    },
+    "Its limit renews by itself in %@, so a reset now is mostly wasted." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它的限额会在 %@后自动恢复，所以现在重置基本是浪费。"
+          }
+        }
+      }
+    },
+    "Its limit renews by itself soon, so a reset now is mostly wasted." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它的限额很快会自动恢复，所以现在重置基本是浪费。"
+          }
+        }
+      }
+    },
+    "expires %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 过期"
+          }
+        }
+      }
+    },
+    "next one usable %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一次可在 %@ 使用"
+          }
+        }
+      }
+    },
+    "Usable once you reach a limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "达到限额后可用"
+          }
+        }
+      }
+    },
+    "Can’t be used right now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "现在无法使用"
+          }
+        }
+      }
+    },
+    "won’t help now: the account is at its general weekly limit, which this doesn’t refill" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "现在没用：账号已达总每周限额，而这次重置不恢复它"
+          }
+        }
+      }
+    },
+    "won’t help now: the account is at its 5-hour limit, which this doesn’t refill" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "现在没用：账号已达 5 小时限额，而这次重置不恢复它"
+          }
+        }
+      }
+    },
+    "at the general weekly limit it frees up only what %@ used this week" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在总每周限额下，它只释放 %@ 本周所用的部分"
+          }
+        }
+      }
+    },
+    "the pool uses one at its limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号池会在达到限额时使用一次"
+          }
+        }
+      }
+    },
+    "Where this use came from" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这些用量来自哪里"
+          }
+        }
+      }
+    },
+    "From the pool vs. elsewhere: not enough data yet · at least %@ elsewhere" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号池与其他来源：数据尚不足 · 至少 %@ 来自其他来源"
+          }
+        }
+      }
+    },
+    "From the pool vs. elsewhere: not enough data yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号池与其他来源：数据尚不足"
+          }
+        }
+      }
+    },
+    "no pool requests this period" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本周期没有账号池请求"
+          }
+        }
+      }
+    },
+    "rough estimate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "粗略估计"
+          }
+        }
+      }
+    },
+    "estimate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "估计"
+          }
+        }
+      }
+    },
+    "%@ from the pool · %@ elsewhere (%@)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 来自账号池 · %@ 来自其他来源（%@）"
+          }
+        }
+      }
+    },
+    "The pool needs a few more of its own requests on this account to learn what each percent costs." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号池还需要在此账号上发送更多请求，才能了解每个百分点的消耗。"
+          }
+        }
+      }
+    },
+    "The pool sent nothing on this account this period, so all of it came from elsewhere." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本周期账号池没有通过此账号发送任何请求，因此全部来自其他来源。"
+          }
+        }
+      }
+    },
+    "Likely between %@ and %@ elsewhere." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可能有 %@ 到 %@ 来自其他来源。"
+          }
+        }
+      }
+    },
+    "The pool’s records start after this period began, so part of “elsewhere” may be the pool’s own earlier use." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号池的记录开始于本周期开始之后，因此“其他来源”中可能包含账号池自己更早的使用。"
+          }
+        }
+      }
+    },
+    "At least %@ is certain: the meter rose while the pool sent nothing on this account." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "至少 %@ 是确定的：账号池未在此账号上发送任何请求时，用量仍在上升。"
+          }
+        }
+      }
+    },
+    "From the pool: requests sent through this account pool." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来自账号池：通过此账号池发送的请求。"
+          }
+        }
+      }
+    },
+    "Elsewhere: any other use of this subscription — claude.ai on the web, the Claude desktop and mobile apps, Claude Code run outside the pool, or other people signed in to the account." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他来源：此订阅的任何其他使用 — 网页版 claude.ai、Claude 桌面和移动应用、在账号池之外运行的 Claude Code，或登录此账号的其他人。"
+          }
+        }
+      }
+    },
+    "The limit counts all of it. The pool estimates its own part from what its requests cost and what each percent of this account’s limit has cost before; the rest is elsewhere." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "限额统计所有使用。账号池根据自身请求的消耗以及此账号限额每个百分点以往的消耗来估算自己的部分，其余部分来自其他来源。"
+          }
+        }
+      }
+    },
+    "Limit reached" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已达限额"
+          }
+        }
+      }
+    },
+    "Nearing limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接近限额"
+          }
+        }
+      }
+    },
+    "Using extra usage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在使用额外用量"
+          }
+        }
+      }
+    },
+    "An account pool is set up but isn’t answering (%@). Showing the agent’s own reading." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已设置账号池但它没有响应（%@）。显示智能体自己的读数。"
+          }
+        }
+      }
+    },
+    "No reading yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂无读数"
+          }
+        }
+      }
+    },
+    "Claude Code reports its limits while it works. They appear here after your next Claude Code turn in codeg." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code 会在工作时报告其限额。你在 codeg 中进行下一个 Claude Code 回合后，它们会显示在这里。"
+          }
+        }
+      }
+    },
+    "Claude offers its usage-limit resets in Claude Code’s terminal app and on claude.ai." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude 在 Claude Code 终端应用和 claude.ai 上提供用量限额重置。"
+          }
+        }
+      }
+    },
+    "Open claude.ai usage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开 claude.ai 用量"
+          }
+        }
+      }
+    },
+    "Or run /limit-reset in Claude Code." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "或在 Claude Code 中运行 /limit-reset。"
+          }
+        }
+      }
+    },
+    "No limits in recent Codex sessions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近的 Codex 会话中没有限额"
+          }
+        }
+      }
+    },
+    "Codex records plan limits only when signed in with ChatGPT; sessions that use an API key don’t report them." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex 只有在使用 ChatGPT 登录时才会记录套餐限额；使用 API 密钥的会话不会报告。"
+          }
+        }
+      }
+    },
+    "No Codex sessions found" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未找到 Codex 会话"
+          }
+        }
+      }
+    },
+    "Looked in %@. Limits appear here after you use Codex." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已在 %@ 中查找。使用 Codex 后限额会显示在这里。"
+          }
+        }
+      }
+    },
+    "Checking for resets…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在检查重置…"
+          }
+        }
+      }
+    },
+    "Usage-limit resets" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用量限额重置"
+          }
+        }
+      }
+    },
+    "For %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于 %@"
+          }
+        }
+      }
+    },
+    "Couldn’t check for resets." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法检查重置。"
+          }
+        }
+      }
+    },
+    "None available" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无可用重置"
+          }
+        }
+      }
+    },
+    "%@ · first expires %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · 最早 %@ 过期"
+          }
+        }
+      }
+    },
+    "Expires %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 过期"
+          }
+        }
+      }
+    },
+    "Doesn’t expire" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不会过期"
+          }
+        }
+      }
+    },
+    "Using…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在使用…"
+          }
+        }
+      }
+    },
+    "1 session paused at the limit can continue now." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 个因限额暂停的会话现在可以继续。"
+          }
+        }
+      }
+    },
+    "%@ sessions paused at the limit can continue now." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 个因限额暂停的会话现在可以继续。"
+          }
+        }
+      }
+    },
+    "Continue Now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "立即继续"
+          }
+        }
+      }
+    },
+    "Continuing 1 session." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在继续 1 个会话。"
+          }
+        }
+      }
+    },
+    "Continuing %@ sessions." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在继续 %@ 个会话。"
+          }
+        }
+      }
+    },
+    "Not every paused session could continue. Use Continue now on the session." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "并非所有暂停的会话都能继续。请在会话中使用“立即继续”。"
+          }
+        }
+      }
+    },
+    "Session reset" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会话重置"
+          }
+        }
+      }
+    },
+    "Weekly reset" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每周重置"
+          }
+        }
+      }
+    },
+    "Full reset" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完整重置"
+          }
+        }
+      }
+    },
+    "Limit reset" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "限额重置"
+          }
+        }
+      }
+    },
+    "your 5-hour session limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的 5 小时会话限额"
+          }
+        }
+      }
+    },
+    "your weekly limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的每周限额"
+          }
+        }
+      }
+    },
+    "all your usage limits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你所有的用量限额"
+          }
+        }
+      }
+    },
+    "your usage limits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的用量限额"
+          }
+        }
+      }
+    },
+    "%@ %@ ago. Showing its last answer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@（%@前）。显示其最后一次回答。"
+          }
+        }
+      }
+    },
+    "Asking Grok…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在询问 Grok…"
+          }
+        }
+      }
+    },
+    "Grok is started for a moment to read its plan’s usage." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会短暂启动 Grok 以读取其套餐用量。"
+          }
+        }
+      }
+    },
+    "Grok isn’t signed in" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grok 未登录"
+          }
+        }
+      }
+    },
+    "Sign in to Grok on this machine (run grok login), then refresh." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在这台机器上登录 Grok（运行 grok login），然后刷新。"
+          }
+        }
+      }
+    },
+    "Managed by your team" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "由你的团队管理"
+          }
+        }
+      }
+    },
+    "Your team meters Grok’s use, so Grok shows no plan usage here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的团队计量 Grok 的使用，因此这里不显示套餐用量。"
+          }
+        }
+      }
+    },
+    "This Grok can’t report usage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Grok 无法报告用量"
+          }
+        }
+      }
+    },
+    "This Grok version has no billing read. Update Grok, then refresh." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Grok 版本没有账单读取功能。请更新 Grok，然后刷新。"
+          }
+        }
+      }
+    },
+    "Grok isn’t installed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未安装 Grok"
+          }
+        }
+      }
+    },
+    "Install Grok in Settings, Agents." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在“设置 › 智能体”中安装 Grok。"
+          }
+        }
+      }
+    },
+    "Grok said: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grok 回复：%@"
+          }
+        }
+      }
+    },
+    "Try Refresh in a moment." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请稍后刷新。"
+          }
+        }
+      }
+    },
+    "Couldn’t ask Grok" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法询问 Grok"
+          }
+        }
+      }
+    },
+    "Running low" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "即将用尽"
+          }
+        }
+      }
+    },
+    "Checked just now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刚刚检查"
+          }
+        }
+      }
+    },
+    "Checked %@ ago" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@前检查"
+          }
+        }
+      }
+    },
+    "From the Antigravity CLI itself, asked at most every %@ minutes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来自 Antigravity CLI 本身，最多每 %@ 分钟询问一次"
+          }
+        }
+      }
+    },
+    "Weekly limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每周限额"
+          }
+        }
+      }
+    },
+    "Daily limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每日限额"
+          }
+        }
+      }
+    },
+    "Monthly limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每月限额"
+          }
+        }
+      }
+    },
+    "The Antigravity CLI isn’t installed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未安装 Antigravity CLI"
+          }
+        }
+      }
+    },
+    "Install Google Antigravity in Settings, Agents. codeg reads its quota through the CLI’s own usage command." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在“设置 › 智能体”中安装 Google Antigravity。codeg 通过 CLI 自带的 usage 命令读取其配额。"
+          }
+        }
+      }
+    },
+    "Antigravity isn’t signed in" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antigravity 未登录"
+          }
+        }
+      }
+    },
+    "Sign in to Google Antigravity in Settings, Agents, then refresh." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在“设置 › 智能体”中登录 Google Antigravity，然后刷新。"
+          }
+        }
+      }
+    },
+    "Signed in with an API key" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 API 密钥登录"
+          }
+        }
+      }
+    },
+    "An API key has no plan quota. See its usage in Google AI Studio." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API 密钥没有套餐配额。请在 Google AI Studio 中查看其用量。"
+          }
+        }
+      }
+    },
+    "Couldn’t read Antigravity’s answer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取 Antigravity 的回答"
+          }
+        }
+      }
+    },
+    "This is what the CLI printed:" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CLI 输出如下："
+          }
+        }
+      }
+    },
+    "No quota reported" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未报告配额"
+          }
+        }
+      }
+    },
+    "The CLI answered but listed no model groups for this account." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CLI 已回答，但没有为此账号列出模型组。"
+          }
+        }
+      }
+    },
+    "The CLI said: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CLI 回复：%@"
+          }
+        }
+      }
+    },
+    "Try Refresh in a minute." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请一分钟后刷新。"
+          }
+        }
+      }
+    },
+    "Couldn’t ask Antigravity" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法询问 Antigravity"
+          }
+        }
+      }
+    },
+    "Over %@ used" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已用超过 %@"
+          }
+        }
+      }
+    },
+    "Credits used up" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "额度已用完"
+          }
+        }
+      }
+    },
+    "Estimated from Pi’s session logs: this billing month’s Mistral calls, at Mistral’s list prices" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "根据 Pi 的会话日志估算：本账单月的 Mistral 调用，按 Mistral 标价计算"
+          }
+        }
+      }
+    },
+    "An estimate: every Mistral call Pi made on this server, priced as of %@. Calls made elsewhere aren’t seen, and whether a call draws on the plan’s credits depends on the key: a Vibe plan key does, a console pay-as-you-go key is billed apart." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这是估算：Pi 在此服务器上的每次 Mistral 调用，按 %@ 的价格计算。其他地方的调用看不到；调用是否消耗套餐额度取决于密钥：Vibe 套餐密钥会消耗，控制台按量付费密钥单独计费。"
+          }
+        }
+      }
+    },
+    "Open Mistral’s usage page" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开 Mistral 用量页面"
+          }
+        }
+      }
+    },
+    "Plan Settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "套餐设置"
+          }
+        }
+      }
+    },
+    "This billing month" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本账单月"
+          }
+        }
+      }
+    },
+    "%@ of %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ / %@"
+          }
+        }
+      }
+    },
+    "No monthly credits set" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未设置每月额度"
+          }
+        }
+      }
+    },
+    "Renews in %@ · %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@后续期 · %@"
+          }
+        }
+      }
+    },
+    "This month’s included credits look used up. Further calls may be billed pay-as-you-go or refused, depending on your key." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本月包含的额度似乎已用完。后续调用可能按量计费或被拒绝，取决于你的密钥。"
+          }
+        }
+      }
+    },
+    "Over %@ of this month’s included credits are used. Check Mistral’s usage page before long runs." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本月包含的额度已使用超过 %@。在长时间运行前请查看 Mistral 的用量页面。"
+          }
+        }
+      }
+    },
+    "%@ in %@ this month" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本月 %@，涉及 %@"
+          }
+        }
+      }
+    },
+    "No Mistral calls through Pi this month" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本月没有通过 Pi 的 Mistral 调用"
+          }
+        }
+      }
+    },
+    "last used %@ ago" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最后使用于 %@前"
+          }
+        }
+      }
+    },
+    "%@ tokens · %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 个 token · %@"
+          }
+        }
+      }
+    },
+    "no price" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无价格"
+          }
+        }
+      }
+    },
+    "%@ tokens of models without a known price aren’t in the total." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有已知价格的模型的 %@ 个 token 未计入总额。"
+          }
+        }
+      }
+    },
+    "Other subscriptions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他订阅"
+          }
+        }
+      }
+    },
+    "Agents codeg ran in the last 30 days that don’t report their plan’s limits or balance to other apps. The usage shown is codeg’s own count from their session logs." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "过去 30 天内 codeg 运行过、但不向其他应用报告套餐限额或余额的智能体。显示的用量是 codeg 根据其会话日志自己统计的。"
+          }
+        }
+      }
+    },
+    "%@ tokens in 7 days · %@ in 30 days · %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "7 天 %@ 个 token · 30 天 %@ · %@"
+          }
+        }
+      }
+    },
+    "Limits unknown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "限额未知"
+          }
+        }
+      }
+    },
+    "Pi runs on provider API keys, and none of its providers report a balance through Pi. Check each provider’s own console." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pi 使用各提供商的 API 密钥运行，其提供商都不会通过 Pi 报告余额。请查看各提供商自己的控制台。"
+          }
+        }
+      }
+    },
+    "Gemini CLI shows its quota only on its own /stats screen and doesn’t report it to other apps." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gemini CLI 只在自己的 /stats 界面显示配额，不向其他应用报告。"
+          }
+        }
+      }
+    },
+    "OpenCode doesn’t report its providers’ limits or balances to other apps." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenCode 不向其他应用报告其提供商的限额或余额。"
+          }
+        }
+      }
+    },
+    "This agent doesn’t report its plan’s limits or balance to other apps." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此智能体不向其他应用报告其套餐限额或余额。"
+          }
+        }
+      }
+    },
+    "Add a codeg server first. Its subscriptions and usage are shown here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先添加一个 codeg 服务器。它的订阅和用量会显示在这里。"
+          }
+        }
+      }
+    },
+    "Usage & Subscriptions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用量与订阅"
+          }
+        }
+      }
+    },
+    "Each codeg server has its own subscriptions and account pool. Pick the one to see." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每个 codeg 服务器都有自己的订阅和账号池。选择要查看的服务器。"
+          }
+        }
+      }
+    },
+    "Couldn’t load usage: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法加载用量：%@"
+          }
+        }
+      }
+    },
+    "Asking Grok, Google Antigravity and Mistral…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在询问 Grok、Google Antigravity 和 Mistral…"
+          }
+        }
+      }
+    },
+    "Couldn’t ask the other providers: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法询问其他提供商：%@"
+          }
+        }
+      }
+    },
+    "Usage on %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 上的用量"
+          }
+        }
+      }
+    },
+    "How much of your Claude Code, Codex, Grok and Google Antigravity plan limits is used, and how much of Mistral’s monthly credits Pi has spent." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的 Claude Code、Codex、Grok 和 Google Antigravity 套餐限额已用了多少，以及 Pi 已花掉多少 Mistral 每月额度。"
+          }
+        }
+      }
+    },
+    "Readings come from the agents themselves: Claude Code reports its limits during a turn in codeg, and Codex records them in its session logs. codeg never signs in to either provider or reads your credentials." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "读数来自智能体本身：Claude Code 在 codeg 的回合中报告其限额，Codex 将其记录在会话日志中。codeg 从不登录任何提供商，也不读取你的凭据。"
+          }
+        }
+      }
+    },
+    "Grok is asked through its own billing method: codeg starts Grok for a moment, and Grok signs in with its own login." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grok 通过它自己的账单方法询问：codeg 会短暂启动 Grok，Grok 使用自己的登录。"
+          }
+        }
+      }
+    },
+    "Google Antigravity is asked through its own CLI’s usage command (agy usage), at most every 10 minutes: it starts no conversation and spends no quota, and the CLI signs in with its own login." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Google Antigravity 通过其 CLI 自带的 usage 命令（agy usage）询问，最多每 10 分钟一次：不会开启对话，也不消耗配额，CLI 使用自己的登录。"
+          }
+        }
+      }
+    },
+    "Mistral’s numbers are codeg’s estimate from Pi’s session logs: codeg doesn’t call Mistral or read your key." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mistral 的数字是 codeg 根据 Pi 的会话日志做出的估算：codeg 不会调用 Mistral，也不读取你的密钥。"
+          }
+        }
+      }
+    },
+    "Account-pool numbers come from maxpool’s local status endpoint; codeg reads only the proxy’s address and key from its config, never the accounts’ sign-ins." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号池的数字来自 maxpool 的本地状态端点；codeg 只从其配置中读取代理的地址和密钥，从不读取账号的登录信息。"
+          }
+        }
+      }
+    },
+    "Remove %@ from the pool?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要从账号池中移除 %@ 吗？"
+          }
+        }
+      }
+    },
+    "Use a reset?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用一次重置？"
+          }
+        }
+      }
+    },
+    "Use Reset Anyway" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仍然使用重置"
+          }
+        }
+      }
+    },
+    "Use your only reset?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用你唯一的重置？"
+          }
+        }
+      }
+    },
+    "Use 1 of %@ resets?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 %@ 次重置中的 1 次？"
+          }
+        }
+      }
+    },
+    "This refills %@ now. It can’t be undone." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这会立即恢复%@，且无法撤销。"
+          }
+        }
+      }
+    },
+    "The pool stops using this account, and its sign-in is deleted from maxpool’s config. You can add it again later." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号池将停止使用此账号，其登录信息会从 maxpool 的配置中删除。你以后可以再次添加。"
+          }
+        }
+      }
+    },
+    "Reserve for %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 的预留"
+          }
+        }
+      }
+    },
+    "Keep part of each window (5-hour and weekly) unused. Once the rest is used, the pool stops sending this account new requests and moves on to the next one." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在每个窗口（5 小时和每周）中保留一部分不用。其余部分用完后，账号池会停止向此账号发送新请求，转而使用下一个账号。"
+          }
+        }
+      }
+    },
+    "Keep in reserve" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预留量"
+          }
+        }
+      }
+    },
+    "Custom" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自定义"
+          }
+        }
+      }
+    },
+    "Custom reserve, in percent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自定义预留（百分比）"
+          }
+        }
+      }
+    },
+    "Enter a whole percent from 1 to 99." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请输入 1 到 99 之间的整数百分比。"
+          }
+        }
+      }
+    },
+    "Once only the reserve is left" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只剩预留时"
+          }
+        }
+      }
+    },
+    "Never use it" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从不使用"
+          }
+        }
+      }
+    },
+    "The account stops there until the window resets." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号会停在那里，直到窗口重置。"
+          }
+        }
+      }
+    },
+    "Release it near the reset" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "临近重置时释放"
+          }
+        }
+      }
+    },
+    "Over the second half of each window the reserve shrinks, so it is used before the reset instead of lost." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在每个窗口的后半段预留会逐渐缩小，这样它会在重置前被用掉，而不是浪费。"
+          }
+        }
+      }
+    },
+    "Rename %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重命名 %@"
+          }
+        }
+      }
+    },
+    "Up to 64 characters. It cannot start with a dash or be only digits." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最多 64 个字符。不能以短横线开头，也不能全是数字。"
+          }
+        }
+      }
+    },
+    "Sign %@ in again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新登录 %@"
+          }
+        }
+      }
+    },
+    "Add an account to the pool" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "向账号池添加账号"
+          }
+        }
+      }
+    },
+    "Adds the Claude account you sign in with to the pool. To add a different account, sign into it at claude.ai first, or use a private window." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将你登录的 Claude 账号添加到账号池。要添加其他账号，请先在 claude.ai 登录该账号，或使用无痕窗口。"
+          }
+        }
+      }
+    },
+    "Sign in with the same Claude account to bring it back into the pool." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用同一个 Claude 账号登录，让它重新回到账号池。"
+          }
+        }
+      }
+    },
+    "Name (optional)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名称（可选）"
+          }
+        }
+      }
+    },
+    "Defaults to the account email" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "默认为账号邮箱"
+          }
+        }
+      }
+    },
+    "Starting the sign-in…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在开始登录…"
+          }
+        }
+      }
+    },
+    "Signed in." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已登录。"
+          }
+        }
+      }
+    },
+    "Step 1" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第 1 步"
+          }
+        }
+      }
+    },
+    "Open the sign-in page and approve access." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开登录页面并批准访问。"
+          }
+        }
+      }
+    },
+    "Open Sign-in Page" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开登录页面"
+          }
+        }
+      }
+    },
+    "Link Copied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "链接已复制"
+          }
+        }
+      }
+    },
+    "Copy Link" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "复制链接"
+          }
+        }
+      }
+    },
+    "Step 2" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第 2 步"
+          }
+        }
+      }
+    },
+    "Your browser ends on a page that won’t load. Copy that page’s address and paste it here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "浏览器最后会停在一个无法加载的页面。复制该页面的地址并粘贴到这里。"
+          }
+        }
+      }
+    },
+    "New requests go to the first account that can take them, from the top." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新请求从上往下发给第一个能接收的账号。"
+          }
+        }
+      }
+    },
+    "Account Order" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号顺序"
+          }
+        }
+      }
+    },
+    "Vibe Pro includes $25.50 of API credits a month (mistral.ai/pricing, December 2026). A month without the day renews on its last day." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vibe Pro 每月包含 $25.50 的 API 额度（mistral.ai/pricing，2026 年 12 月）。没有该日期的月份会在最后一天续期。"
+          }
+        }
+      }
+    },
+    "Included credits per month (USD)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每月包含额度（美元）"
+          }
+        }
+      }
+    },
+    "Billing day of the month" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每月账单日"
+          }
+        }
+      }
+    },
+    "A reset was just used on this account." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此账号刚刚使用过一次重置。"
+          }
+        }
+      }
+    },
+    "A reset is already being used on this account." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此账号正在使用一次重置。"
+          }
+        }
+      }
+    },
+    "Another reset can’t be used on this account yet." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此账号暂时还不能再使用重置。"
+          }
+        }
+      }
+    },
+    "This account has no reset it can use right now." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此账号现在没有可用的重置。"
+          }
+        }
+      }
+    },
+    "This account isn’t offered resets." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此账号没有重置可用。"
+          }
+        }
+      }
+    },
+    "This account is paused in the pool, so its resets aren’t used." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此账号在账号池中已暂停，因此不会使用其重置。"
+          }
+        }
+      }
+    },
+    "This account needs to sign in again first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此账号需要先重新登录。"
+          }
+        }
+      }
+    },
+    "The pool has no account by that name." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号池中没有这个名称的账号。"
+          }
+        }
+      }
+    },
+    "This account was just checked. Try again in a few seconds." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此账号刚刚检查过。请几秒后再试。"
+          }
+        }
+      }
+    },
+    "This account’s limit renews by itself at %@, so the pool held the reset back." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此账号的限额会在 %@ 自动恢复，因此账号池暂缓了重置。"
+          }
+        }
+      }
+    },
+    "This account’s limit renews by itself soon, so the pool held the reset back." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此账号的限额很快会自动恢复，因此账号池暂缓了重置。"
+          }
+        }
+      }
+    },
+    "That didn’t work. Try again in a moment." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "操作失败。请稍后再试。"
+          }
+        }
+      }
+    },
+    "This account pool can’t use resets from codeg. Update maxpool." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此账号池无法通过 codeg 使用重置。请更新 maxpool。"
+          }
+        }
+      }
+    },
+    "The account pool isn’t answering." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号池没有响应。"
+          }
+        }
+      }
+    },
+    "Not installed on this machine." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台机器上未安装。"
+          }
+        }
+      }
+    },
+    "Not signed in on this machine, so its resets can’t be read." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台机器上未登录，因此无法读取其重置。"
+          }
+        }
+      }
+    },
+    "This account isn’t offered usage-limit resets here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此账号在这里没有用量限额重置。"
+          }
+        }
+      }
+    },
+    "This version can’t use resets. Update the agent." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此版本无法使用重置。请更新智能体。"
+          }
+        }
+      }
+    },
+    "Couldn’t reach the provider. Try again in a moment." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法连接提供商。请稍后再试。"
+          }
+        }
+      }
+    },
+    "A reset is already being used for this account." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此账号正在使用一次重置。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

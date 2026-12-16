@@ -12,6 +12,23 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Added
 
+- Usage & Subscriptions (2026-12-16). Settings › Usage & Subscriptions
+  shows, for each codeg server, what the desktop's Subscription usage page
+  shows. The Claude account pool lists every account with its 5-hour and
+  weekly bars, what is used and left, when each resets, whether it is
+  serving, exhausted, paused or held by its reserve, and how much of its use
+  came from elsewhere. From the phone you can reorder the accounts (or drag
+  them in Reorder Accounts), go back to automatic routing, make one
+  preferred, pause or resume one, set its reserve, recheck it, use one of its
+  resets, sign it in again, rename or remove it, add an account (the sign-in
+  page opens in Safari and you paste back the address it ends on), and
+  restart the pool when a change waits for it. Codex shows its weekly limit
+  and its usage-limit resets with Use Reset; Grok its pay-as-you-go and
+  prepaid credits; Google Antigravity its quota, or that its CLI isn't
+  installed; Mistral the billing month's spend through Pi, with its plan
+  settings; and other agents their token counts. A change the server refuses
+  shows the server's reason.
+
 - Choose a model by its provider (1.4.17, 2026-12-12). When a session's
   model list spans two or more providers and nine or more models, as Pi's
   usually does, the options sheet shows it as one row with the current
