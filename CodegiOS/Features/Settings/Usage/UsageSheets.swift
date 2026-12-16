@@ -11,6 +11,9 @@ private struct UsageSheetFrame<Content: View>: View {
     var canConfirm = true
     var working = false
     var showsConfirm = true
+    /// Cancel and swipe-down stay off while `working`, unless this says
+    /// otherwise (a sign-in can always be left).
+    var cancelLocked: Bool?
     let confirm: () -> Void
     @ViewBuilder var content: () -> Content
     @Environment(\.dismiss) private var dismiss
@@ -33,7 +36,7 @@ private struct UsageSheetFrame<Content: View>: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                         .tint(Theme.textSecondary)
-                        .disabled(working)
+                        .disabled(cancelLocked ?? working)
                 }
                 if showsConfirm {
                     ToolbarItem(placement: .confirmationAction) {
@@ -49,7 +52,7 @@ private struct UsageSheetFrame<Content: View>: View {
                 }
             }
         }
-        .interactiveDismissDisabled(working)
+        .interactiveDismissDisabled(cancelLocked ?? working)
     }
 }
 
@@ -271,7 +274,7 @@ struct PoolSignInSheet: View {
     var body: some View {
         UsageSheetFrame(title: title, confirmTitle: confirmTitle, canConfirm: canConfirm,
                         working: flow.phase == .starting || isFinishing, showsConfirm: showsConfirm,
-                        confirm: confirm) {
+                        cancelLocked: false, confirm: confirm) {
             Group {
                 if flow.reconnectName == nil {
                     Text("Adds the Claude account you sign in with to the pool. To add a different account, sign into it at claude.ai first, or use a private window.")

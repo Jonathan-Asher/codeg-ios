@@ -317,7 +317,7 @@ final class UsageModelTests: XCTestCase {
         XCTAssertEqual(body["name"] as? String, "personal@example.com")
         XCTAssertEqual(body["grantId"] as? String, "launch-2610-fable-12mo")
         XCTAssertEqual(body["force"] as? Bool, true)
-        XCTAssertTrue(body["conversationId"] is NSNull)
+        XCTAssertNil(body["conversationId"], "no paused session is named")
         XCTAssertEqual(model.notice?.tone, .success)
 
         answer = .status(400, #"{"code":"invalid_input","message":"cooldown","i18n_key":"pool.resets.error.cooldown","i18n_params":{"reason":"cooldown"}}"#)
