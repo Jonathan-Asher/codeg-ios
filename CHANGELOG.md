@@ -12,6 +12,21 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Added
 
+- Google Antigravity and Mistral Vibe as agents (2026-12-19). Both now show
+  with their own name and mark everywhere an agent appears (Antigravity's
+  arch, Vibe's pixel M) instead of as an unknown agent. Settings › Agents ›
+  Google Antigravity has the desktop panel's settings: the authentication
+  method (Sign in with Google, Gemini Enterprise, Gemini API key or Gemini
+  Enterprise Agent Platform) with the key, project or location it needs and a
+  warning when one is missing, the permission mode (follow the session's mode,
+  or Turbo, which approves every tool request), the terminal sandbox and
+  telemetry. When Antigravity is bound to a model provider, the provider and
+  its format show read-only and the binding is kept as it is; picking a
+  provider, the browser-free sign-in and signing out stay on the desktop.
+  Settings › Agents › Mistral Vibe shows the installed and minimum versions
+  and whether Vibe is signed in to Mistral, with how to sign in, install and
+  upgrade on the machine codeg runs on; nothing is changed from the phone.
+
 - Usage & Subscriptions (2026-12-16). Settings › Usage & Subscriptions
   shows, for each codeg server, what the desktop's Subscription usage page
   shows. The Claude account pool lists every account with its 5-hour and
@@ -844,6 +859,11 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Fixed
 
+- Turning an agent on or off, or saving it, no longer resets its model
+  provider binding (2026-12-19). These saves now send back the provider's
+  format and the binding's model value as stored, so a bound agent keeps
+  them (Antigravity's reasoning levels, Claude Code's model slots) instead of
+  falling back to the provider's default format with no model value.
 - Start a new session from this no longer leaves out the saved text right
   after a message is refused (1.4.16, 2026-12-10). When a message couldn't be sent because the
   agent no longer has the session's history, the screen turned read-only at

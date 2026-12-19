@@ -3,9 +3,9 @@ import UIKit
 
 /// The per-agent brand icon, mirroring the web client's `AgentIcon`
 /// (`src/components/agent-icon.tsx`). Color agents (Claude Code, Codex, Gemini,
-/// OpenClaw, Kimi Code, Pi) render their own colors/gradients from a vector
-/// asset; monochrome agents (OpenCode, Cline, Hermes, CodeBuddy, Grok) are
-/// template glyphs tinted by `tint`.
+/// OpenClaw, Kimi Code, Pi, Mistral Vibe) render their own colors/gradients
+/// from a vector asset; monochrome agents (OpenCode, Cline, Hermes, CodeBuddy,
+/// Grok, Cursor, Google Antigravity) are template glyphs tinted by `tint`.
 ///
 /// The icons live in `Assets.xcassets` as vector SVGs ported verbatim from the
 /// web, so they scale crisply at any size — render inside a fixed frame.

@@ -153,9 +153,14 @@ extension CodegClient {
 
     /// Replaces the agent's enabled flag, full env map, and model-provider link in
     /// one call. Returns how many running sessions still hold the old config.
+    /// `modelProviderProtocol` / `modelProviderModel` are the binding's format and
+    /// model value; nil leaves the server's defaults (and no stored model).
     @discardableResult
-    func updateAgentEnv(agentType: AgentType, enabled: Bool, env: [String: String], modelProviderId: Int?) async throws -> Int {
-        try await postJSON("acp_update_agent_env", UpdateAgentEnvBody(agentType: agentType, enabled: enabled, env: env, modelProviderId: modelProviderId))
+    func updateAgentEnv(agentType: AgentType, enabled: Bool, env: [String: String], modelProviderId: Int?,
+                        modelProviderProtocol: String? = nil, modelProviderModel: String? = nil) async throws -> Int {
+        try await postJSON("acp_update_agent_env", UpdateAgentEnvBody(
+            agentType: agentType, enabled: enabled, env: env, modelProviderId: modelProviderId,
+            modelProviderProtocol: modelProviderProtocol, modelProviderModel: modelProviderModel))
     }
 
     func reorderAgents(_ agentTypes: [AgentType]) async throws {

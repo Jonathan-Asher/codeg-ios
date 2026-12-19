@@ -406,7 +406,7 @@ struct AntigravityUsageCard: View {
     var body: some View {
         let groups = read.state == "ok" ? read.groups : []
         let low = groups.contains { $0.buckets.contains(where: PlanUsageLogic.isLow) }
-        UsageCard(agent: nil, symbol: "sparkles", title: "Google Antigravity") {
+        UsageCard(agent: .antigravity, title: AgentType.antigravity.displayName) {
             if low { UsageBadge("Running low", tone: .warning) }
         } content: {
             VStack(alignment: .leading, spacing: 2) {
@@ -690,7 +690,7 @@ struct OtherSubscriptionsCard: View {
             Divider()
             HStack(spacing: 8) {
                 UsageProviderIcon(agent: agent)
-                Text(verbatim: Self.name(row.agentType, agent))
+                Text(verbatim: agent.displayName)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Theme.textPrimary)
                 UsageBadge("Limits unknown")
@@ -704,11 +704,6 @@ struct OtherSubscriptionsCard: View {
                 .foregroundStyle(Theme.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    static func name(_ wire: String, _ agent: AgentType) -> String {
-        if wire == "antigravity" { return "Google Antigravity" }
-        return agent.displayName
     }
 
     static func reason(_ wire: String) -> String {

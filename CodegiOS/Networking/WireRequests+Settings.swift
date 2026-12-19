@@ -132,6 +132,10 @@ struct UpdateAgentEnvBody: Encodable, Sendable {
     let enabled: Bool
     let env: [String: String]
     var modelProviderId: Int?
+    /// Left out when nil: the server then picks the provider's default format
+    /// and stores no model value.
+    var modelProviderProtocol: String?
+    var modelProviderModel: String?
 }
 
 struct ReorderAgentsBody: Encodable, Sendable {

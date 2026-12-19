@@ -354,6 +354,14 @@ struct AgentDraft: Equatable, Sendable {
     var cursorDenyRules: [String] = []
     var cursorCliConfigText = ""
 
+    // Google Antigravity: everything rides the env (see AntigravityConfig). The
+    // credentials reuse `geminiApiKey`, `googleApiKey`, `googleCloudProject` and
+    // `googleCloudLocation`.
+    var antigravityMethod: AntigravityConfig.AuthMethod = .oauthPersonal
+    var antigravityTurbo = false
+    var antigravitySandbox = false
+    var antigravityDisableTelemetry = false
+
     // Cline
     var clineProvider = "anthropic"
     var clineApiKey = ""
@@ -367,6 +375,14 @@ struct AgentDraft: Equatable, Sendable {
 }
 
 extension AgentDraft {
+    /// The Antigravity panel's fields as the codec takes them.
+    var antigravityValues: AntigravityConfig.Values {
+        AntigravityConfig.Values(method: antigravityMethod, turbo: antigravityTurbo,
+                                 sandbox: antigravitySandbox, disableTelemetry: antigravityDisableTelemetry,
+                                 geminiApiKey: geminiApiKey, googleApiKey: googleApiKey,
+                                 gcpProject: googleCloudProject, gcpLocation: googleCloudLocation)
+    }
+
     /// Re-bake the structured fields into `configText`/`envText` (and codex
     /// toml/auth) so the raw editors + the save payload stay in sync. Call after any
     /// structured field edit. Idempotent.
@@ -502,6 +518,20 @@ extension AgentDraft {
             self.cursorAllowRules = agent.cursorSettings?.permissionsAllow ?? []
             self.cursorDenyRules = agent.cursorSettings?.permissionsDeny ?? []
             self.cursorCliConfigText = agent.cursorCliConfigJson ?? ""
+        }
+
+        // Google Antigravity: read straight off the env, with the exact keys the
+        // launch reads (no Gemini CLI aliases).
+        if agent.agentType == .antigravity {
+            let values = AntigravityConfig.values(from: agent.env ?? [:])
+            self.antigravityMethod = values.method
+            self.antigravityTurbo = values.turbo
+            self.antigravitySandbox = values.sandbox
+            self.antigravityDisableTelemetry = values.disableTelemetry
+            self.geminiApiKey = values.geminiApiKey
+            self.googleApiKey = values.googleApiKey
+            self.googleCloudProject = values.gcpProject
+            self.googleCloudLocation = values.gcpLocation
         }
 
         // Hermes: the projection carries provider/model/baseUrl/apiKey.
@@ -736,6 +766,11 @@ enum AgentConfig {
                                                 apiKey: draft.apiKey,
                                                 model: draft.cursorModel,
                                                 force: draft.cursorForce)
+        case .antigravity:
+            // The method, its credentials and the three launch switches ride the
+            // env; with a provider bound only the switches are written.
+            out.envText = EnvText.toText(AntigravityConfig.buildEnv(
+                EnvText.parse(draft.envText), draft.antigravityValues, bound: linked))
         case .cline:
             out.configText = buildClineConfig(draft)
         case .codex:

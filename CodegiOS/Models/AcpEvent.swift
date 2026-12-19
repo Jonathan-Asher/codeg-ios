@@ -727,6 +727,12 @@ struct AcpAgentInfo: Decodable, Identifiable, Hashable, Sendable {
     let installedVersion: String?
     let env: [String: String]?
     let modelProviderId: Int?
+    /// The bound provider's API format (`openai_chat`, `gemini`, …) and the
+    /// binding's model value, in the agent's own format (Antigravity's level
+    /// rows, Claude's model slots). Sent back unchanged by a write that keeps
+    /// the binding, so it isn't reset to the server's defaults.
+    let modelProviderProtocol: String?
+    let modelProviderModel: String?
 
     // MARK: Version / distribution (drives the install/upgrade/uninstall row)
     /// Latest version the registry knows of (npm / GitHub releases). `nil` when
@@ -735,6 +741,8 @@ struct AcpAgentInfo: Decodable, Identifiable, Hashable, Sendable {
     /// `"binary" | "npx" | "uvx" | "system"`. Optional + leniently handled:
     /// absent/unknown → no managed-version row (see ``AgentVersion/check(_:uvReady:)``).
     let distributionType: String?
+    /// The oldest version codeg runs (Mistral Vibe: 3.2.0); `nil` when none.
+    let minimumVersion: String?
 
     // MARK: Native config files (per-type; most are nil for a given agent)
     /// The agent's `config.json` as a raw JSON string (claude/gemini/openclaw use

@@ -4306,6 +4306,58 @@ word still decodes.
   app's client and the mock server, refusals, the sign-in steps.
   `UsageScreenshotTests` writes `usage-*.png` to the compose screenshots.
 
+### Google Antigravity and Mistral Vibe
+
+Built-in agents `antigravity` and `mistral_vibe` (`AgentType`), which the
+phone listed as unknown before. Checked against fork/solution-plan
+`22a2e2bb6` (`antigravity-config-panel.tsx`, `mistral-vibe-config-panel.tsx`,
+`agent-icon.tsx`, `commands/acp.rs`, `acp/preflight.rs`).
+
+- **Marks.** `AgentAntigravity` is the desktop's mono arch mark (the ACP
+  registry glyph), a template tinted like Cursor's and Grok's;
+  `AgentMistralVibe` the desktop's pixel "M" in Mistral's colors. The Usage
+  screen's Antigravity card uses the mark too.
+- **Antigravity panel** (`AgentConfigAntigravityView.swift`,
+  `Models/AgentConfigAntigravity.swift`, a port of `buildAntigravityEnv`).
+  Everything rides the env through `acp_update_agent_env`, as the desktop
+  panel's Save: `AGY_AUTH_METHOD` with only the credentials that method reads
+  (`GEMINI_API_KEY`; `GOOGLE_API_KEY`, or else `GOOGLE_CLOUD_PROJECT` and
+  `GOOGLE_CLOUD_LOCATION`; the project and location for Gemini Enterprise),
+  the others deleted, and the launch switches `AGY_DANGEROUSLY_SKIP_PERMISSIONS`
+  (Turbo), `AGY_SANDBOX` and `AGY_DISABLE_TELEMETRY` always written as "1" or
+  "0". The incomplete-method warnings are the desktop's. The save never calls
+  `acp_update_agent_config`: codeg doesn't write the CLI's `settings.json`, and
+  the generic config write would re-serialize it; the raw native-config editor
+  is hidden for the same reason. Bound to a model provider, the panel shows
+  the provider and format read-only, writes only the switches, and keeps the
+  method, its credentials and the gateway keys as stored. Not on the phone:
+  choosing a provider and its reasoning levels, the browser-free sign-in
+  (`acp_antigravity_login_*`) and sign-out, which run the CLI.
+- **Bindings kept.** `acp_update_agent_env` takes the binding's
+  `modelProviderProtocol` and `modelProviderModel`; left out, the server uses
+  the provider's default format and stores no model value. The phone sent
+  only the provider id, so the enable switch and every save reset a bound
+  agent's format and dropped its model value (Antigravity's level rows,
+  Claude Code's model slots). `AcpAgentInfo` now reads both, and every env
+  write sends them back while the provider is the saved one
+  (`AgentsSettingsModel.binding(keeping:of:)`, the desktop's
+  `savedBindingOf`).
+- **Mistral Vibe** (`AgentConfigMistralVibe.swift`), read-only: the installed
+  and minimum versions (`minimum_version`; a `system` install has no managed
+  version row), the "Mistral sign-in" row from `acp_preflight`
+  (`vibe_sign_in`, asked of `vibe-acp`'s `_auth/status`), the remaining
+  checks without their fixes, and the desktop panel's notes (`vibe --setup`,
+  `uv tool install mistral-vibe`, modes, the shared `~/.vibe/config.toml`, key
+  variables stripped). No Save, no install or sign-in actions. Its modes come
+  from the agent, so the mode picker needs nothing special.
+- **Tests.** `NewAgentsTests` (`NewAgentTypeTests`, `AntigravityConfigTests`,
+  `NewAgentsSaveTests`) on the box's real agent list and preflight answers
+  (`AgentFixtures`, home paths replaced): wire ids, marks, the env each
+  method writes, the bodies a save and the enable switch send (env only, the
+  binding kept). `NewAgentsScreenshotTests` writes `agent-antigravity-*`,
+  `agent-antigravity-bound-*`, `agent-antigravity-rtl-*` and
+  `agent-mistral-vibe-*` to the compose screenshots.
+
 ### Language setting
 
 | Setting | Model | Notes |

@@ -68,7 +68,11 @@ final class AgentsSettingsModel {
             await prior.value
             guard let client = self.client else { return nil }
             do {
-                let affected = try await client.updateAgentEnv(agentType: agent.agentType, enabled: enabled, env: env, modelProviderId: modelProviderId)
+                let saved = self.agents.first { $0.agentType == agent.agentType } ?? agent
+                let binding = Self.binding(keeping: modelProviderId, of: saved)
+                let affected = try await client.updateAgentEnv(
+                    agentType: agent.agentType, enabled: enabled, env: env, modelProviderId: modelProviderId,
+                    modelProviderProtocol: binding.format, modelProviderModel: binding.model)
                 self.surfaceAffected(affected)
                 await self.loadBody()
                 return nil
@@ -78,6 +82,18 @@ final class AgentsSettingsModel {
         }
         opTail = Task { @MainActor in _ = await task.value }
         if let message = await task.value { throw OpError(message: message) }
+    }
+
+    /// The binding's format and model value to send with an env write: the
+    /// stored ones while the provider stays the saved one, so a write that
+    /// doesn't edit the binding keeps it as it is (the desktop's
+    /// `savedBindingOf`), instead of the server falling back to the provider's
+    /// default format and dropping the model value (Antigravity's reasoning
+    /// levels, Claude's model slots). A new provider (or none) sends neither.
+    nonisolated static func binding(keeping providerId: Int?, of saved: AcpAgentInfo)
+        -> (format: String?, model: String?) {
+        guard let providerId, providerId == saved.modelProviderId else { return (nil, nil) }
+        return (saved.modelProviderProtocol, saved.modelProviderModel)
     }
 
     /// Live accessor for the detail, which navigates by agent type and reads fresh
@@ -104,13 +120,24 @@ final class AgentsSettingsModel {
             // edit) so opening a linked agent and pressing Save can't re-emit stale
             // provider-managed secrets.
             var payload = draft
-            if payload.modelProviderId != nil { payload.reapply(agentType) }
+            // Antigravity's env is wholly the panel's: bake it at save time too.
+            if payload.modelProviderId != nil || agentType == .antigravity { payload.reapply(agentType) }
             let liveEnabled = original.enabled
+            let binding = Self.binding(keeping: payload.modelProviderId, of: original)
             do {
                 let envMap = EnvText.parse(payload.envText)
                 let affectedEnv = try await client.updateAgentEnv(
                     agentType: agentType, enabled: liveEnabled,
-                    env: envMap, modelProviderId: payload.modelProviderId)
+                    env: envMap, modelProviderId: payload.modelProviderId,
+                    modelProviderProtocol: binding.format, modelProviderModel: binding.model)
+                // Google Antigravity keeps everything in its env, and codeg never
+                // writes the CLI's own settings.json (a config write would
+                // re-serialize it): the desktop panel saves the env alone.
+                if !Self.savesNativeConfig(agentType) {
+                    self.surfaceAffected(affectedEnv)
+                    await self.loadBody()
+                    return nil
+                }
                 let body = self.makeConfigBody(agentType, draft: payload, original: original)
                 let affectedConfig: Int
                 do {
@@ -128,7 +155,9 @@ final class AgentsSettingsModel {
                     if agentType == .cursor, let previousEnv = original.env {
                         _ = try? await client.updateAgentEnv(
                             agentType: agentType, enabled: liveEnabled,
-                            env: previousEnv, modelProviderId: original.modelProviderId)
+                            env: previousEnv, modelProviderId: original.modelProviderId,
+                            modelProviderProtocol: original.modelProviderProtocol,
+                            modelProviderModel: original.modelProviderModel)
                     }
                     throw error
                 }
@@ -141,6 +170,13 @@ final class AgentsSettingsModel {
         }
         opTail = Task { @MainActor in _ = await task.value }
         if let message = await task.value { throw OpError(message: message) }
+    }
+
+    /// Whether a save also writes the agent's native config
+    /// (`acp_update_agent_config`). Not for Google Antigravity (env only, as the
+    /// desktop) or Mistral Vibe (nothing to save from here).
+    nonisolated static func savesNativeConfig(_ agentType: AgentType) -> Bool {
+        agentType != .antigravity && agentType != .mistralVibe
     }
 
     /// Build the `acp_update_agent_config` payload, applying the per-type save rules
@@ -377,9 +413,13 @@ final class AgentsSettingsModel {
             let previous = current.enabled
             self.agents[index].enabled = enabled   // optimistic, at this slot in the chain
             do {
+                // The binding as stored too: flipping `enabled` must not reset the
+                // provider's format or drop its model value.
                 let affected = try await client.updateAgentEnv(
                     agentType: agent.agentType, enabled: enabled,
-                    env: current.env ?? [:], modelProviderId: current.modelProviderId
+                    env: current.env ?? [:], modelProviderId: current.modelProviderId,
+                    modelProviderProtocol: current.modelProviderProtocol,
+                    modelProviderModel: current.modelProviderModel
                 )
                 self.surfaceAffected(affected)
                 if let now = self.agents.firstIndex(where: { $0.id == agent.id }) { self.agents[now].enabled = enabled }

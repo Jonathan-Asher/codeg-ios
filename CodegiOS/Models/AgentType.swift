@@ -19,6 +19,8 @@ enum AgentType: Hashable, Sendable, Identifiable {
     case pi
     case grok
     case cursor
+    case antigravity
+    case mistralVibe
     /// User-registered ACP agent. Associated value is the full wire token
     /// (`custom:claude-code-2`).
     case custom(String)
@@ -33,6 +35,7 @@ enum AgentType: Hashable, Sendable, Identifiable {
         [
             .claudeCode, .codex, .openCode, .gemini, .openClaw, .cline,
             .hermes, .codeBuddy, .kimiCode, .pi, .grok, .cursor,
+            .antigravity, .mistralVibe,
         ]
     }
 
@@ -51,6 +54,8 @@ enum AgentType: Hashable, Sendable, Identifiable {
         case .pi: return "pi"
         case .grok: return "grok"
         case .cursor: return "cursor"
+        case .antigravity: return "antigravity"
+        case .mistralVibe: return "mistral_vibe"
         case .custom(let raw), .unknown(let raw): return raw
         }
     }
@@ -72,6 +77,8 @@ enum AgentType: Hashable, Sendable, Identifiable {
         case "pi": return .pi
         case "grok": return .grok
         case "cursor": return .cursor
+        case "antigravity": return .antigravity
+        case "mistral_vibe": return .mistralVibe
         default:
             if raw.hasPrefix("custom:") {
                 return .custom(raw)
@@ -98,6 +105,8 @@ enum AgentType: Hashable, Sendable, Identifiable {
         case .pi: return "Pi"
         case .grok: return "Grok"
         case .cursor: return "Cursor"
+        case .antigravity: return "Google Antigravity"
+        case .mistralVibe: return "Mistral Vibe"
         case .custom(let raw):
             let id = raw.dropFirst("custom:".count)
             return id.isEmpty ? "Custom agent" : String(id)
@@ -121,6 +130,8 @@ enum AgentType: Hashable, Sendable, Identifiable {
         case .pi: return "Pi"
         case .grok: return "Grok"
         case .cursor: return "Cursor"
+        case .antigravity: return "Antigravity"
+        case .mistralVibe: return "Vibe"
         case .custom: return "Custom"
         case .unknown: return "Unknown"
         }
@@ -141,6 +152,8 @@ enum AgentType: Hashable, Sendable, Identifiable {
         case .pi: return "pi"
         case .grok: return "line.diagonal"
         case .cursor: return "cursorarrow"
+        case .antigravity: return "sparkles"
+        case .mistralVibe: return "wind"
         case .custom, .unknown: return "questionmark.circle"
         }
     }
@@ -160,14 +173,16 @@ enum AgentType: Hashable, Sendable, Identifiable {
         case .pi: return "AgentPi"
         case .grok: return "AgentGrok"
         case .cursor: return "AgentCursor"
+        case .antigravity: return "AgentAntigravity"
+        case .mistralVibe: return "AgentMistralVibe"
         case .custom, .unknown: return "AgentUnknown"
         }
     }
 
     var iconIsTemplate: Bool {
         switch self {
-        case .openCode, .cline, .hermes, .codeBuddy, .grok, .cursor, .custom, .unknown: return true
-        case .claudeCode, .codex, .gemini, .openClaw, .kimiCode, .pi: return false
+        case .openCode, .cline, .hermes, .codeBuddy, .grok, .cursor, .antigravity, .custom, .unknown: return true
+        case .claudeCode, .codex, .gemini, .openClaw, .kimiCode, .pi, .mistralVibe: return false
         }
     }
 
@@ -185,6 +200,10 @@ enum AgentType: Hashable, Sendable, Identifiable {
         case .pi: return Color(red: 0.22, green: 0.22, blue: 0.26)
         case .grok: return Color(light: Color(white: 0.12), dark: Color(white: 0.92))
         case .cursor: return Color(light: Color(white: 0.12), dark: Color(white: 0.92))
+        // A mono mark at full foreground strength, as the desktop draws it.
+        case .antigravity: return Color(light: Color(white: 0.12), dark: Color(white: 0.92))
+        // The desktop's Mistral Vibe orange (#FA500F).
+        case .mistralVibe: return Color(red: 0.98, green: 0.31, blue: 0.06)
         case .custom, .unknown: return Color(light: Color(white: 0.35), dark: Color(white: 0.75))
         }
     }

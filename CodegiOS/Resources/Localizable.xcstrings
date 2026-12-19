@@ -18405,6 +18405,457 @@
           }
         }
       }
+    },
+    "Antigravity Configuration" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antigravity 配置"
+          }
+        }
+      }
+    },
+    "The Antigravity CLI manages its sign-in; this only decides how it authenticates. Model and session mode are picked per session in the composer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antigravity 的登录由 Antigravity CLI 自己管理；这里只决定它用哪种方式认证。模型与会话模式在输入框里按会话选择。"
+          }
+        }
+      }
+    },
+    "Sign in with Google" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 Google 账号登录"
+          }
+        }
+      }
+    },
+    "Gemini Enterprise" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gemini Enterprise"
+          }
+        }
+      }
+    },
+    "Gemini Enterprise Agent Platform" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gemini Enterprise Agent Platform"
+          }
+        }
+      }
+    },
+    "Your Google account, on any Antigravity plan including the free tier. The Antigravity CLI caches the sign-in and reuses it for `agy acp`." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的 Google 账号，任意 Antigravity 套餐（含免费版）均可。登录由 Antigravity CLI 缓存，并在 `agy acp` 中复用。"
+          }
+        }
+      }
+    },
+    "Your Gemini Enterprise account. Needs a GCP project and location. The Antigravity CLI signs in when a session starts, in a browser on the machine codeg runs on." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的 Gemini Enterprise 账号。需要填写 GCP 项目与区域。Antigravity CLI 会在会话启动时、在运行 codeg 的机器上用浏览器完成登录。"
+          }
+        }
+      }
+    },
+    "A key for the Gemini Developer API, passed to the agent as `GEMINI_API_KEY`." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gemini Developer API 的密钥，以 `GEMINI_API_KEY` 传给智能体。"
+          }
+        }
+      }
+    },
+    "Use an API key, or a project and location with Application Default Credentials (`gcloud auth application-default login` on the machine codeg runs on)." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 API Key，或项目和区域配合应用默认凭据（在运行 codeg 的机器上执行 `gcloud auth application-default login`）。"
+          }
+        }
+      }
+    },
+    "Enter a Gemini API key, or pick another authentication method: sessions won’t start without it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请填写 Gemini API Key，或改用其他认证方式：否则会话无法启动。"
+          }
+        }
+      }
+    },
+    "Enter an API key, or both a project and a location: sessions won’t start without one of the two." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请填写 API Key，或同时填写项目与区域：二者缺一，会话都无法启动。"
+          }
+        }
+      }
+    },
+    "Gemini Enterprise needs both a project and a location." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gemini Enterprise 需要同时填写项目与区域。"
+          }
+        }
+      }
+    },
+    "Signing in without a browser, and signing out, run the Antigravity CLI: do them from the desktop app." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "免浏览器登录和退出登录需要运行 Antigravity CLI：请在桌面应用中操作。"
+          }
+        }
+      }
+    },
+    "Google API Key" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Google API Key"
+          }
+        }
+      }
+    },
+    "Optional. If set, the project and location are ignored; empty uses Application Default Credentials." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可选。填写后忽略项目与区域；留空则使用应用默认凭据。"
+          }
+        }
+      }
+    },
+    "GCP Project" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GCP 项目"
+          }
+        }
+      }
+    },
+    "GCP Location" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GCP 区域"
+          }
+        }
+      }
+    },
+    "Model Source" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "模型来源"
+          }
+        }
+      }
+    },
+    "Model provider %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "模型供应商 %@"
+          }
+        }
+      }
+    },
+    "Sessions send the model list and every turn to this provider’s endpoint. The Google sign-in settings are kept and apply again when you switch back. Change the model source in the desktop app." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会话的模型列表和每个回合都发到这个供应商的接口。Google 认证设置会保留，切回来时重新生效。请在桌面应用中更改模型来源。"
+          }
+        }
+      }
+    },
+    "Takes effect for new sessions." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "对新会话生效。"
+          }
+        }
+      }
+    },
+    "Follow session mode (default)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "遵循会话模式（默认）"
+          }
+        }
+      }
+    },
+    "Turbo (--dangerously-skip-permissions)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turbo（--dangerously-skip-permissions）"
+          }
+        }
+      }
+    },
+    "Launches `agy acp --dangerously-skip-permissions`: every tool permission request is approved without asking (explicit deny rules and the system denylist still apply). Sub-agents a chat started before still ask; codeg allows those for you." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以 `agy acp --dangerously-skip-permissions` 启动：自动批准所有工具权限请求、不再询问（显式 deny 规则与系统黑名单仍然生效）。对话此前启动的子代理仍会询问，codeg 会替你允许。"
+          }
+        }
+      }
+    },
+    "Launches `agy acp` normally, so the composer’s mode selector and your permission rules decide tool approvals." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以默认参数启动 `agy acp`，由输入框的模式选择器与你的权限规则决定工具审批。"
+          }
+        }
+      }
+    },
+    "Terminal Sandbox" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "终端沙箱"
+          }
+        }
+      }
+    },
+    "Launches `agy acp --sandbox`: the agent’s terminal commands run under the CLI’s sandbox restrictions." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以 `agy acp --sandbox` 启动：智能体执行的终端命令受 CLI 沙箱限制。"
+          }
+        }
+      }
+    },
+    "Telemetry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "遥测"
+          }
+        }
+      }
+    },
+    "Disable Telemetry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "禁用遥测"
+          }
+        }
+      }
+    },
+    "Launches `agy acp --disable-telemetry`, so the CLI sends no usage telemetry. Takes effect for new sessions." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以 `agy acp --disable-telemetry` 启动，CLI 不再上报使用遥测。对新会话生效。"
+          }
+        }
+      }
+    },
+    "Install, upgrade and sign in on the machine codeg runs on; the phone shows where they stand." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "安装、升级和登录都在运行 codeg 的机器上进行；手机上只显示它们的状态。"
+          }
+        }
+      }
+    },
+    "Minimum" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最低版本"
+          }
+        }
+      }
+    },
+    "Mistral sign-in" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mistral 登录"
+          }
+        }
+      }
+    },
+    "Not reported: codeg asks Vibe once a supported version is installed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂无结果：安装受支持的版本后，codeg 才会询问 Vibe。"
+          }
+        }
+      }
+    },
+    "Mistral Vibe Setup" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mistral Vibe 设置"
+          }
+        }
+      }
+    },
+    "Uses Vibe’s own sign-in and config. codeg never passes a Mistral API key to Vibe, so its sessions run on your Vibe allowance, not your API credits." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 Vibe 自己的登录和配置。codeg 从不把 Mistral API 密钥交给 Vibe，因此它的会话消耗的是你的 Vibe 额度，而不是 API 额度。"
+          }
+        }
+      }
+    },
+    "To sign in, run this once in a terminal on the machine codeg runs on. It opens Mistral’s sign-in in a browser there:" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如需登录，请在运行 codeg 的机器上的终端里执行一次以下命令，它会在那台机器的浏览器中打开 Mistral 登录："
+          }
+        }
+      }
+    },
+    "Install or upgrade it there with uv (Vibe 3.2.0 or newer), or from the desktop app:" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在那台机器上用 uv 安装或升级（需要 Vibe 3.2.0 或更高版本），也可以在桌面应用中操作："
+          }
+        }
+      }
+    },
+    "Modes (Ask, Accept edits, Smart approve, Auto approve) are per conversation; Smart approve is Vibe’s default." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "模式（Ask、Accept edits、Smart approve、Auto approve）按会话设置；Vibe 默认使用 Smart approve。"
+          }
+        }
+      }
+    },
+    "Picking a model or thinking level saves it to Vibe’s shared `~/.vibe/config.toml`, so it also becomes the default for the vibe CLI and new sessions." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择模型或思考级别会保存到 Vibe 共享的 `~/.vibe/config.toml`，因此也会成为 vibe CLI 和新会话的默认值。"
+          }
+        }
+      }
+    },
+    "`MISTRAL_API_KEY` and other Mistral key variables are removed from Vibe’s environment, even when they are set in codeg’s settings or your shell." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "即使在 codeg 设置或 shell 中设置了 `MISTRAL_API_KEY` 等 Mistral 密钥变量，也会从 Vibe 的环境中移除。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -26,40 +26,11 @@ final class UsageScreenshotTests: XCTestCase {
         }
     }
 
-    /// The tallest scroll view in the window.
-    private static func scrollView(in view: UIView) -> UIScrollView? {
-        var found: [UIScrollView] = []
-        func walk(_ view: UIView) {
-            if let scroll = view as? UIScrollView { found.append(scroll) }
-            view.subviews.forEach(walk)
-        }
-        walk(view)
-        return found.max { $0.contentSize.height < $1.contentSize.height }
-    }
-
-    /// The screen a page at a time, until its end.
-    private func shootPages<Content: View>(_ name: String, styles: [UIUserInterfaceStyle] = Shot.styles,
-                                           maxPages: Int = 7, _ content: @escaping () -> Content) throws {
-        for style in styles {
-            var atEnd = false
-            for page in 0..<maxPages where !atEnd {
-                try Shot.capture("\(name)-\(page + 1)", style, in: Shot.composeDirectory, prepare: { window in
-                    guard let scroll = Self.scrollView(in: window) else { atEnd = true; return }
-                    let step = scroll.bounds.height - 220
-                    let end = max(0, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)
-                    let target = min(CGFloat(page) * step - scroll.adjustedContentInset.top, end)
-                    if CGFloat(page) * step - scroll.adjustedContentInset.top >= end { atEnd = true }
-                    scroll.setContentOffset(CGPoint(x: 0, y: target), animated: false)
-                }) { content() }
-            }
-        }
-    }
-
     func testTheBoxsUsage() async throws {
         let server = UsageMock.server()
         let model = await loadedModel(server)
         XCTAssertEqual(model.pool?.accounts.count, 4)
-        try shootPages("usage-box") { self.screen(model) }
+        try Shot.shootPages("usage-box") { self.screen(model) }
     }
 
     /// The Mac's pool lists the box's accounts with " ☁", and its server
@@ -79,10 +50,10 @@ final class UsageScreenshotTests: XCTestCase {
 
     func testChineseAndRightToLeft() async throws {
         let model = await loadedModel(UsageMock.server())
-        try shootPages("usage-zh", styles: [.light], maxPages: 2) {
+        try Shot.shootPages("usage-zh", styles: [.light], maxPages: 2) {
             self.screen(model).environment(\.locale, Locale(identifier: "zh-Hans"))
         }
-        try shootPages("usage-rtl", styles: [.light], maxPages: 2) {
+        try Shot.shootPages("usage-rtl", styles: [.light], maxPages: 2) {
             self.screen(model)
                 .environment(\.layoutDirection, .rightToLeft)
                 .environment(\.locale, Locale(identifier: "he"))
@@ -118,5 +89,37 @@ final class UsageScreenshotTests: XCTestCase {
             }
         }
         await flow.cancel()
+    }
+}
+
+extension Shot {
+    /// The tallest scroll view in the window.
+    static func scrollView(in view: UIView) -> UIScrollView? {
+        var found: [UIScrollView] = []
+        func walk(_ view: UIView) {
+            if let scroll = view as? UIScrollView { found.append(scroll) }
+            view.subviews.forEach(walk)
+        }
+        walk(view)
+        return found.max { $0.contentSize.height < $1.contentSize.height }
+    }
+
+    /// A screen a page at a time, until its end, into the compose shots.
+    @MainActor
+    static func shootPages<Content: View>(_ name: String, styles: [UIUserInterfaceStyle] = Shot.styles,
+                                          maxPages: Int = 7, _ content: @escaping () -> Content) throws {
+        for style in styles {
+            var atEnd = false
+            for page in 0..<maxPages where !atEnd {
+                try Shot.capture("\(name)-\(page + 1)", style, in: Shot.composeDirectory, prepare: { window in
+                    guard let scroll = Shot.scrollView(in: window) else { atEnd = true; return }
+                    let step = scroll.bounds.height - 220
+                    let end = max(0, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)
+                    let target = min(CGFloat(page) * step - scroll.adjustedContentInset.top, end)
+                    if CGFloat(page) * step - scroll.adjustedContentInset.top >= end { atEnd = true }
+                    scroll.setContentOffset(CGPoint(x: 0, y: target), animated: false)
+                }) { content() }
+            }
+        }
     }
 }

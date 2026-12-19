@@ -42,14 +42,27 @@ struct AgentDetailView: View {
     }
 
     private var agent: AcpAgentInfo? { model.agent(agentType) }
-    private var agentProviders: [ModelProviderInfo] { providers.filter { $0.agentType == agentType } }
+    /// Antigravity binds any provider serving a format it talks, not one made
+    /// for it, so it looks its bound provider up among all of them.
+    private var agentProviders: [ModelProviderInfo] {
+        agentType == .antigravity ? providers : providers.filter { $0.agentType == agentType }
+    }
     private var isInstalling: Bool { model.installing.contains(agentType) }
 
     /// Kimi & Pi drive their own dedicated backends and carry their own save
     /// button(s), so — like Hermes' raw editor — they hide the host "Save" and the
     /// generic native-config escape hatch.
     private var isSelfContainedAgent: Bool { agentType == .kimiCode || agentType == .pi }
-    private var hostSaveShown: Bool { !isSelfContainedAgent }
+    /// Mistral Vibe is read-only here: it signs in, installs and upgrades on the
+    /// machine codeg runs on, and has nothing to save (no key, no provider).
+    private var isReadOnlyAgent: Bool { agentType == .mistralVibe }
+    private var hostSaveShown: Bool { !isSelfContainedAgent && !isReadOnlyAgent }
+    /// The raw native-config editor. Not for Hermes (its config_json is a
+    /// read-only projection), Kimi & Pi (their own editors), Google Antigravity
+    /// (codeg never writes the CLI's settings.json) or Mistral Vibe.
+    private var nativeConfigShown: Bool {
+        agentType != .hermes && agentType != .antigravity && !isSelfContainedAgent && !isReadOnlyAgent
+    }
 
     /// uv runtime readiness for the version row (uvx agents only). Derived from the
     /// preflight uv check; absent check → treated ready.
@@ -121,13 +134,16 @@ struct AgentDetailView: View {
                 // version + preflight come next (know it's installed and healthy
                 // before tuning), then the editable config.
                 header(agent)
-                installSection(agent)
+                if agentType == .mistralVibe {
+                    // Its version and sign-in, read-only (a `system` install has
+                    // no managed version row).
+                    MistralVibeStatusSection(agent: agent, preflight: preflight, loading: preflightLoading)
+                } else {
+                    installSection(agent)
+                }
                 preflightSection
                 typeConfigSection(agent)
-                // Hermes' config_json is a read-only backend projection, not a raw
-                // file — its structured form is the only editor. Kimi & Pi own their
-                // own raw/native editors inside their panels.
-                if agentType != .hermes && !isSelfContainedAgent { nativeConfigSection }
+                if nativeConfigShown { nativeConfigSection }
                 if (agent.distributionType ?? "") == "binary" { clearCacheButton(agent) }
             }
             .padding(.horizontal, Theme.Layout.screenHMargin)
@@ -367,7 +383,7 @@ struct AgentDetailView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 16).padding(.vertical, 14)
                     }
-                    ForEach(Array(preflight.checks.enumerated()), id: \.element.id) { index, check in
+                    ForEach(Array(shownChecks(preflight).enumerated()), id: \.element.id) { index, check in
                         if index > 0 { Divider().overlay(Theme.hairline) }
                         preflightRow(check)
                     }
@@ -405,8 +421,9 @@ struct AgentDetailView: View {
                 Spacer(minLength: 0)
             }
             // Drop pure link fixes (e.g. "Open docs") — they're not actionable
-            // remediations and just clutter the check row.
-            let fixes = (check.fixes ?? []).filter { $0.kind != .openURL }
+            // remediations and just clutter the check row. A read-only agent
+            // offers none (Mistral Vibe's "Install uv" runs on the desktop).
+            let fixes = isReadOnlyAgent ? [] : (check.fixes ?? []).filter { $0.kind != .openURL }
             if !fixes.isEmpty {
                 FlowFixButtons(fixes: fixes, disabled: isInstalling) { handleFix($0) }
                     .padding(.leading, 34)
@@ -414,6 +431,13 @@ struct AgentDetailView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16).padding(.vertical, 13)
+    }
+
+    /// The checks the list shows: Mistral Vibe's sign-in has its own row in the
+    /// status section above.
+    private func shownChecks(_ preflight: PreflightResult) -> [PreflightCheck] {
+        guard agentType == .mistralVibe else { return preflight.checks }
+        return preflight.checks.filter { $0.checkId != MistralVibeStatusSection.signInCheckID }
     }
 
     private var rerunRow: some View {
@@ -624,6 +648,8 @@ struct AgentConfigSection: View {
         case .codeBuddy:  CodeBuddyConfigSection(draft: $draft)
         case .grok:       GrokConfigSection(draft: $draft)
         case .cursor:     CursorConfigSection(draft: $draft, client: client)
+        case .antigravity: AntigravityConfigSection(draft: $draft, agent: agent, providers: providers)
+        case .mistralVibe: MistralVibeConfigSection()
         case .kimiCode:   KimiConfigSection(model: model, agent: agent, client: client)
         case .pi:         PiConfigSection(model: model, agent: agent, client: client)
         case .custom, .unknown:
