@@ -318,7 +318,7 @@ final class ReplyPrefetchTests: XCTestCase {
         for outcome in [foreground, needsYou, badge, noSession, otherServer, notCodeg, switchedOff] {
             XCTAssertEqual(outcome, .nothing)
         }
-        XCTAssertEqual(server.paths.count, reads, "nothing read")
+        XCTAssertEqual(server.paths.count, reads, "nothing read: \(server.paths.dropFirst(reads))")
     }
 
     func testTheSilentPushAndTheTurnAlertBothBringAReply() throws {
