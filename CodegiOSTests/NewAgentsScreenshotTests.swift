@@ -10,9 +10,17 @@ import XCTest
 /// `agent-mistral-vibe-*.png`.
 @MainActor
 final class NewAgentsScreenshotTests: XCTestCase {
+    /// The box's preflight answer for `agent`, handed to the screen: it asks
+    /// through the client's probe session, which doesn't reach the test server.
+    private func preflight(_ agent: AgentType) throws -> PreflightResult {
+        let json = agent == .mistralVibe ? AgentFixtures.vibePreflight : AgentFixtures.antigravityPreflight
+        return try CodegJSON.decoder.decode(PreflightResult.self, from: Data(json.utf8))
+    }
+
     private func detail(_ model: AgentsSettingsModel, _ agent: AgentType, _ server: MockCodegServer) -> some View {
-        NavigationStack {
-            AgentDetailView(model: model, agentType: agent, client: server.client)
+        let answer = try? preflight(agent)
+        return NavigationStack {
+            AgentDetailView(model: model, agentType: agent, client: server.client, preflight: answer)
         }
     }
 

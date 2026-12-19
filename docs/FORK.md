@@ -4304,9 +4304,9 @@ word still decodes.
   counts.
 - **Notices.** A change's outcome shows in `UsageNoticeBanner`: opaque
   (`Theme.bgElevated`), the words in the text colors and the tone only on its
-  icon and edge, set below the content with `safeAreaInset` so the scroll
-  view makes room for it and it doesn't sit over a card (the first version
-  drew red words on a red-tinted glass over the pool's bars).
+  icon and edge, set under the scroll view (which ends above it) so it never
+  covers a card (the first version drew red words on a red-tinted glass over
+  the pool's bars).
 - **Not here.** The desktop's Token usage page (by session, sub-agent and
   pool account, `token_usage_*`) is not on the phone yet.
   `get_claude_plan_settings` is Claude Code's plan-mode settings, not usage.

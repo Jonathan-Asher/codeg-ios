@@ -29,16 +29,26 @@ struct AgentDetailView: View {
     // Advanced (raw native config) — collapsed by default; it's an escape hatch.
     @State private var showNativeConfig = false
 
+    /// A preflight answer handed in, so the screen doesn't ask for one
+    /// (screenshots: the probe session doesn't reach the test server).
+    private let preflightGiven: Bool
+
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
-    init(model: AgentsSettingsModel, agentType: AgentType, client: CodegClient?) {
+    init(model: AgentsSettingsModel, agentType: AgentType, client: CodegClient?,
+         preflight: PreflightResult? = nil) {
         self.model = model
         self.agentType = agentType
         self.client = client
         let agent = model.agent(agentType)
         _draft = State(initialValue: agent.map { AgentDraft(agent: $0) } ?? AgentDraft())
         _enabled = State(initialValue: agent?.enabled ?? false)
+        preflightGiven = preflight != nil
+        if let preflight {
+            _preflight = State(initialValue: preflight)
+            _preflightLoading = State(initialValue: false)
+        }
     }
 
     private var agent: AcpAgentInfo? { model.agent(agentType) }
@@ -98,7 +108,7 @@ struct AgentDetailView: View {
             }
         }
         .task {
-            await loadPreflight()
+            if !preflightGiven { await loadPreflight() }
             providers = (try? await client?.listModelProviders()) ?? []
         }
         // Re-run preflight when an install finishes so checks + version reconcile.

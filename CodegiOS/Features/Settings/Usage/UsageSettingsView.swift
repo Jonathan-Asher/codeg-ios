@@ -121,8 +121,13 @@ struct ServerUsageView: View {
     var body: some View {
         ZStack {
             CodegBackground()
-            TimelineView(.periodic(from: .now, by: 30)) { _ in
-                screen(now: model.now)
+            // The notice goes under the scroll view, not over it: the cards
+            // end above the banner, so it never covers their bars and text.
+            VStack(spacing: 0) {
+                TimelineView(.periodic(from: .now, by: 30)) { _ in
+                    screen(now: model.now)
+                }
+                noticeView
             }
         }
         .screenTitle("Usage & Subscriptions", compact: horizontalSizeClass == .compact)
@@ -159,9 +164,6 @@ struct ServerUsageView: View {
         } message: { item in
             Text(verbatim: confirmMessage(item))
         }
-        // Below the content, not over it: the scroll view makes room for the
-        // banner, so it never sits on a card's bars and text.
-        .safeAreaInset(edge: .bottom, spacing: 0) { noticeView }
         .animation(.snappy(duration: 0.25), value: model.notice)
     }
 
