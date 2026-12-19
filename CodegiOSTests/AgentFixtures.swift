@@ -126,15 +126,24 @@ enum AgentFixtures {
 ]
 """#
 
+    /// `list_model_providers` in the shape the current server sends: an
+    /// endpoint per API format and the agents bound to it, no `api_url` or
+    /// `agent_type` (key replaced).
     static let providers = #"""
 [
  {
   "id": 3,
   "name": "Example Gateway",
-  "api_url": "https://inference.example.com/v1",
+  "api_key": "sk-gateway-test",
   "api_key_masked": "sk-g…test",
-  "agent_type": "codex",
-  "model": null
+  "endpoints": [
+   {"protocol": "openai_chat", "base_url": "https://inference.example.com/v1"}
+  ],
+  "models": [{"id": "glm-5.3"}],
+  "preset_id": null,
+  "bound_agents": [{"agent_type": "antigravity", "protocol": "openai_chat"}],
+  "created_at": "2026-12-01T10:00:00Z",
+  "updated_at": "2026-12-01T10:00:00Z"
  }
 ]
 """#

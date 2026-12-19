@@ -13,8 +13,11 @@ import SwiftUI
 struct AntigravityConfigSection: View {
     @Binding var draft: AgentDraft
     let agent: AcpAgentInfo
-    /// Every provider: Antigravity binds one by the format it serves.
-    let providers: [ModelProviderInfo]
+    let client: CodegClient?
+
+    /// Provider names by id, for the bound one: Antigravity binds any provider
+    /// serving a format it talks, in the newer provider shape.
+    @State private var providerNames: [Int: String] = [:]
 
     private var divider: some View { Divider().overlay(Theme.hairline) }
     private var bound: Bool { draft.modelProviderId != nil }
@@ -37,6 +40,10 @@ struct AntigravityConfigSection: View {
         // Bake what the panel shows into `envText` up front, so a Save that
         // touched nothing writes the same keys the desktop's Save does.
         .onAppear { draft.reapply(.antigravity) }
+        .task(id: draft.modelProviderId) {
+            guard bound, let client else { return }
+            if let names = try? await client.modelProviderNames() { providerNames = names }
+        }
     }
 
     // MARK: Authentication / model source
@@ -93,11 +100,10 @@ struct AntigravityConfigSection: View {
     /// The bound provider, read-only: the binding (provider, format, reasoning
     /// levels) is saved back exactly as it is.
     @ViewBuilder private var boundProvider: some View {
-        let provider = providers.first { $0.id == draft.modelProviderId }
+        let id = draft.modelProviderId ?? 0
         FieldRow(label: "Model Source") {
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: provider?.name
-                     ?? String(localized: "Model provider \(String(draft.modelProviderId ?? 0))"))
+                Text(verbatim: providerNames[id] ?? String(localized: "Model provider \(String(id))"))
                     .foregroundStyle(Theme.textPrimary)
                 if let format = AntigravityConfig.protocolLabel(agent.modelProviderProtocol) {
                     Text(verbatim: format)

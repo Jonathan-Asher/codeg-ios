@@ -52,11 +52,7 @@ struct AgentDetailView: View {
     }
 
     private var agent: AcpAgentInfo? { model.agent(agentType) }
-    /// Antigravity binds any provider serving a format it talks, not one made
-    /// for it, so it looks its bound provider up among all of them.
-    private var agentProviders: [ModelProviderInfo] {
-        agentType == .antigravity ? providers : providers.filter { $0.agentType == agentType }
-    }
+    private var agentProviders: [ModelProviderInfo] { providers.filter { $0.agentType == agentType } }
     private var isInstalling: Bool { model.installing.contains(agentType) }
 
     /// Kimi & Pi drive their own dedicated backends and carry their own save
@@ -658,7 +654,7 @@ struct AgentConfigSection: View {
         case .codeBuddy:  CodeBuddyConfigSection(draft: $draft)
         case .grok:       GrokConfigSection(draft: $draft)
         case .cursor:     CursorConfigSection(draft: $draft, client: client)
-        case .antigravity: AntigravityConfigSection(draft: $draft, agent: agent, providers: providers)
+        case .antigravity: AntigravityConfigSection(draft: $draft, agent: agent, client: client)
         case .mistralVibe: MistralVibeConfigSection()
         case .kimiCode:   KimiConfigSection(model: model, agent: agent, client: client)
         case .pi:         PiConfigSection(model: model, agent: agent, client: client)

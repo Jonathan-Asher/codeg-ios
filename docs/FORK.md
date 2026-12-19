@@ -4341,7 +4341,11 @@ phone listed as unknown before. Checked against fork/solution-plan
   the generic config write would re-serialize it; the raw native-config editor
   is hidden for the same reason. Bound to a model provider, the panel shows
   the provider and format read-only, writes only the switches, and keeps the
-  method, its credentials and the gateway keys as stored. Not on the phone:
+  method, its credentials and the gateway keys as stored. The provider's name
+  comes from `list_model_providers` read as ids and names only
+  (`ModelProviderName`): the current server sends the newer provider shape
+  (an endpoint per format, no `api_url` or `agent_type`), which the phone's
+  `ModelProviderInfo` can't decode. Not on the phone:
   choosing a provider and its reasoning levels, the browser-free sign-in
   (`acp_antigravity_login_*`) and sign-out, which run the CLI.
 - **Bindings kept.** `acp_update_agent_env` takes the binding's

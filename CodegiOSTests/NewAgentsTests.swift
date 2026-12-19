@@ -221,6 +221,14 @@ final class NewAgentsSaveTests: XCTestCase {
         XCTAssertEqual(call.body["modelProviderModel"] as? String, agent.modelProviderModel)
     }
 
+    func testTheBoundProvidersNameReadsFromTheNewerShape() async throws {
+        let server = AgentsMock.server()
+        let names = try await server.client.modelProviderNames()
+        XCTAssertEqual(names, [3: "Example Gateway"])
+        let full = try? await server.client.listModelProviders()
+        XCTAssertNil(full, "the older provider model can't read this shape, hence the names-only read")
+    }
+
     func testANewProviderSendsNoStoredBinding() throws {
         let agent = try XCTUnwrap(try decodeAgents(AgentFixtures.boundAntigravity).first)
         XCTAssertEqual(AgentsSettingsModel.binding(keeping: 3, of: agent).format, "openai_chat")

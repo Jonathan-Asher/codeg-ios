@@ -17,6 +17,14 @@ struct ModelProviderInfo: Decodable, Identifiable, Hashable, Sendable {
     let model: String?
 }
 
+/// A provider's id and name only. Decodes from either provider shape: the
+/// older one above, or the newer one with an endpoint per API format (no
+/// `api_url` / `agent_type`), which ``ModelProviderInfo`` can't read.
+struct ModelProviderName: Decodable, Hashable, Sendable {
+    let id: Int
+    let name: String
+}
+
 /// Result of `update_model_provider`: the updated provider plus how many running
 /// sessions still hold the old credentials until restarted (surfaced as a toast).
 /// `affectedRunningSessions` is already camelCase on the wire, so it matches the
