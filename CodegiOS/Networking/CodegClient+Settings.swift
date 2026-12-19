@@ -38,7 +38,7 @@ extension CodegClient {
     /// Every provider's name by id, from either provider shape: enough to say
     /// which provider an agent is bound to.
     func modelProviderNames() async throws -> [Int: String] {
-        let rows: [ModelProviderName] = try await postJSON("list_model_providers", EmptyBody())
+        let rows: [ModelProviderSummary] = try await postJSON("list_model_providers", EmptyBody())
         return Dictionary(rows.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
     }
 

@@ -20,7 +20,7 @@ struct ModelProviderInfo: Decodable, Identifiable, Hashable, Sendable {
 /// A provider's id and name only. Decodes from either provider shape: the
 /// older one above, or the newer one with an endpoint per API format (no
 /// `api_url` / `agent_type`), which ``ModelProviderInfo`` can't read.
-struct ModelProviderName: Decodable, Hashable, Sendable {
+struct ModelProviderSummary: Decodable, Hashable, Sendable {
     let id: Int
     let name: String
 }

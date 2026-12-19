@@ -4343,7 +4343,7 @@ phone listed as unknown before. Checked against fork/solution-plan
   the provider and format read-only, writes only the switches, and keeps the
   method, its credentials and the gateway keys as stored. The provider's name
   comes from `list_model_providers` read as ids and names only
-  (`ModelProviderName`): the current server sends the newer provider shape
+  (`ModelProviderSummary`): the current server sends the newer provider shape
   (an endpoint per format, no `api_url` or `agent_type`), which the phone's
   `ModelProviderInfo` can't decode. Not on the phone:
   choosing a provider and its reasoning levels, the browser-free sign-in
