@@ -225,6 +225,9 @@ final class NewAgentsSaveTests: XCTestCase {
         let server = AgentsMock.server()
         let names = try await server.client.modelProviderNames()
         XCTAssertEqual(names, [3: "Example Gateway"])
+        let model = await AgentsMock.model(server)
+        await model.loadProviderNames()
+        XCTAssertEqual(model.providerNames, [3: "Example Gateway"])
         let full = try? await server.client.listModelProviders()
         XCTAssertNil(full, "the older provider model can't read this shape, hence the names-only read")
     }

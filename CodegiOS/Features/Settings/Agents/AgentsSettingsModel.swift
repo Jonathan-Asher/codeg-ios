@@ -20,6 +20,9 @@ final class AgentsSettingsModel {
     /// Agents with an install/upgrade/uninstall in flight (drives the detail's
     /// progress state + a per-agent reentrancy guard).
     private(set) var installing: Set<AgentType> = []
+    /// Model providers' names by id, for showing which one an agent is bound
+    /// to (Antigravity). Read on demand by ``loadProviderNames()``.
+    private(set) var providerNames: [Int: String] = [:]
 
     private let client: CodegClient?
 
@@ -94,6 +97,13 @@ final class AgentsSettingsModel {
         -> (format: String?, model: String?) {
         guard let providerId, providerId == saved.modelProviderId else { return (nil, nil) }
         return (saved.modelProviderProtocol, saved.modelProviderModel)
+    }
+
+    /// Read the providers' names (either provider shape); a failed read keeps
+    /// what was there.
+    func loadProviderNames() async {
+        guard let client, let names = try? await client.modelProviderNames() else { return }
+        providerNames = names
     }
 
     /// Live accessor for the detail, which navigates by agent type and reads fresh

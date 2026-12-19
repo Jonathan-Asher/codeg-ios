@@ -13,11 +13,9 @@ import SwiftUI
 struct AntigravityConfigSection: View {
     @Binding var draft: AgentDraft
     let agent: AcpAgentInfo
-    let client: CodegClient?
-
-    /// Provider names by id, for the bound one: Antigravity binds any provider
-    /// serving a format it talks, in the newer provider shape.
-    @State private var providerNames: [Int: String] = [:]
+    /// Reads the bound provider's name: Antigravity binds any provider serving
+    /// a format it talks, listed in the newer provider shape.
+    let model: AgentsSettingsModel
 
     private var divider: some View { Divider().overlay(Theme.hairline) }
     private var bound: Bool { draft.modelProviderId != nil }
@@ -41,8 +39,8 @@ struct AntigravityConfigSection: View {
         // touched nothing writes the same keys the desktop's Save does.
         .onAppear { draft.reapply(.antigravity) }
         .task(id: draft.modelProviderId) {
-            guard bound, let client else { return }
-            if let names = try? await client.modelProviderNames() { providerNames = names }
+            guard bound else { return }
+            await model.loadProviderNames()
         }
     }
 
@@ -103,7 +101,7 @@ struct AntigravityConfigSection: View {
         let id = draft.modelProviderId ?? 0
         FieldRow(label: "Model Source") {
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: providerNames[id] ?? String(localized: "Model provider \(String(id))"))
+                Text(verbatim: model.providerNames[id] ?? String(localized: "Model provider \(String(id))"))
                     .foregroundStyle(Theme.textPrimary)
                 if let format = AntigravityConfig.protocolLabel(agent.modelProviderProtocol) {
                     Text(verbatim: format)

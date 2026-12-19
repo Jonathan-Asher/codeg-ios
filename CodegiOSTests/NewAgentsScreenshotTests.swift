@@ -37,6 +37,10 @@ final class NewAgentsScreenshotTests: XCTestCase {
 
         let bound = AgentsMock.server(agents: AgentFixtures.boundAntigravity)
         let boundModel = await AgentsMock.model(bound)
+        // Read before the capture, as the usage screenshots load their model:
+        // a view's own task doesn't finish inside it.
+        await boundModel.loadProviderNames()
+        XCTAssertEqual(boundModel.providerNames[3], "Example Gateway")
         try Shot.shootPages("agent-antigravity-bound", maxPages: 4) { self.detail(boundModel, .antigravity, bound) }
     }
 

@@ -654,7 +654,7 @@ struct AgentConfigSection: View {
         case .codeBuddy:  CodeBuddyConfigSection(draft: $draft)
         case .grok:       GrokConfigSection(draft: $draft)
         case .cursor:     CursorConfigSection(draft: $draft, client: client)
-        case .antigravity: AntigravityConfigSection(draft: $draft, agent: agent, client: client)
+        case .antigravity: AntigravityConfigSection(draft: $draft, agent: agent, model: model)
         case .mistralVibe: MistralVibeConfigSection()
         case .kimiCode:   KimiConfigSection(model: model, agent: agent, client: client)
         case .pi:         PiConfigSection(model: model, agent: agent, client: client)
