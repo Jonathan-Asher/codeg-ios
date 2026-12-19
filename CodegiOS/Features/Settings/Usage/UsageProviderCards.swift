@@ -653,6 +653,102 @@ struct MistralUsageCard: View {
     }
 }
 
+// MARK: - Mistral Vibe
+
+/// The month's Vibe allowance as Vibe itself reads it (`vibe-acp`'s
+/// `_account/read`, the numbers of its `/usage` screen), asked through an empty
+/// session: no prompt, nothing billed. Beside the Mistral card, whose figures
+/// are the API credits Pi spends; this is the allowance codeg's Vibe sessions
+/// draw on (desktop: `plan-usage-mistral-vibe.tsx`).
+struct MistralVibeUsageCard: View {
+    let read: MistralVibeUsageRead
+    let now: TimeInterval
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        let allowance = read.allowance
+        let used = read.state == "ok" ? allowance?.usedPercent : nil
+        let level: PlanUsageLogic.Level = (used != nil ? allowance.map(PlanUsageLogic.vibeLevel) : nil) ?? .normal
+        UsageCard(agent: .mistralVibe, title: AgentType.mistralVibe.displayName) {
+            if let plan = PlanUsageLogic.vibePlanLabel(allowance) { UsageBadge(verbatim: plan) }
+            if allowance?.paygEnabled == true { UsageBadge("Pay-as-you-go on") }
+            if level == .high {
+                UsageBadge(verbatim: String(localized: "Over \(UsageFormat.percent(80, locale: locale)) used"), tone: .warning)
+            }
+            if level == .critical { UsageBadge("Allowance used up", tone: .danger) }
+        } content: {
+            Text("Asked of Vibe itself: the monthly Vibe allowance its /usage screen shows")
+                .font(.caption)
+                .foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let used {
+                month(used: used, resetsAt: allowance?.resetsAt, level: level)
+            } else {
+                let copy = Self.copy(read)
+                UsageEmptyState(title: copy.title, hint: copy.hint)
+            }
+            Text("Separate from the Mistral card’s API credits: codeg’s Vibe sessions draw on this allowance. Reading it opens an empty Vibe session and sends no prompt.")
+                .font(.caption2)
+                .foregroundStyle(Theme.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func month(used: Double, resetsAt: TimeInterval?, level: PlanUsageLogic.Level) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("This month’s Vibe allowance")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Theme.textPrimary)
+                Spacer(minLength: 8)
+                Text(verbatim: UsageText.used(Int(used.rounded()), locale: locale))
+                    .font(.mono(13, weight: level == .normal ? .regular : .semibold))
+                    .foregroundStyle(level.textTint)
+            }
+            UsageBar(used: used, level: level)
+            if let resetsAt {
+                Text(verbatim: String(localized: "Resets in \(UsageFormat.duration(max(0, resetsAt - now), locale: locale))")
+                     + " · " + UsageFormat.absolute(resetsAt, locale: locale, now: now))
+                    .font(.caption)
+                    .foregroundStyle(Theme.textSecondary)
+                    .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            if level != .normal {
+                UsageNoteBox(tone: level == .critical ? .error : .warning) {
+                    if level == .critical {
+                        Text("This month’s Vibe allowance is used up: Vibe pauses until it resets.")
+                    } else {
+                        Text("Over \(UsageFormat.percent(80, locale: locale)) of this month’s Vibe allowance is used.")
+                    }
+                }
+            }
+        }
+    }
+
+    /// Why there are no numbers, in the server's words where it gave some.
+    static func copy(_ read: MistralVibeUsageRead) -> (title: String, hint: String) {
+        let said = read.message.flatMap { $0.isEmpty ? nil : $0 }
+        switch read.state {
+        case "not_signed_in":
+            return (String(localized: "Vibe isn’t signed in"),
+                    String(localized: "Run vibe --setup in a terminal on the machine codeg runs on, then refresh."))
+        case "unsupported" where read.allowance?.planKind == "api":
+            return (String(localized: "Signed in with an API key"),
+                    String(localized: "Vibe is signed in with an API key billed per use, so there is no Vibe allowance. Sign in with your Mistral account (vibe --setup) to use it."))
+        case "unsupported":
+            return (String(localized: "No Vibe allowance to show"),
+                    said ?? String(localized: "This Vibe can’t report its allowance. Update Vibe, then refresh."))
+        case "team_managed":
+            return (String(localized: "Managed by your team"),
+                    said ?? String(localized: "Your admin can see the Team plan’s usage."))
+        default:
+            return (String(localized: "Couldn’t read the Vibe allowance"),
+                    said ?? String(localized: "Try Refresh in a moment."))
+        }
+    }
+}
+
 // MARK: - Other subscriptions
 
 /// The agents codeg ran lately whose limits nothing reports: an honest

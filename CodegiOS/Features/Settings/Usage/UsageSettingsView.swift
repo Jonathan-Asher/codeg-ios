@@ -87,9 +87,9 @@ private struct UsageServerRow: View {
 
 /// One server's subscriptions and usage, as codeg's desktop Usage page shows
 /// them: the Claude account pool (or Claude Code's own reading), Codex with
-/// its resets, Grok, Google Antigravity, Mistral and the agents that report
-/// nothing. Pull to refresh asks past the server's caches; the readings are
-/// read again every minute while the screen is open.
+/// its resets, Grok, Google Antigravity, Mistral, Mistral Vibe and the agents
+/// that report nothing. Pull to refresh asks past the server's caches; the
+/// readings are read again every minute while the screen is open.
 struct ServerUsageView: View {
     let serverName: String
     let host: String
@@ -159,7 +159,9 @@ struct ServerUsageView: View {
         } message: { item in
             Text(verbatim: confirmMessage(item))
         }
-        .overlay(alignment: .bottom) { noticeView }
+        // Below the content, not over it: the scroll view makes room for the
+        // banner, so it never sits on a card's bars and text.
+        .safeAreaInset(edge: .bottom, spacing: 0) { noticeView }
         .animation(.snappy(duration: 0.25), value: model.notice)
     }
 
@@ -209,6 +211,9 @@ struct ServerUsageView: View {
         }
         if PlanUsageLogic.showsMistral(model.providers), let read = model.providers?.mistral {
             MistralUsageCard(read: read, now: now, actions: actions)
+        }
+        if PlanUsageLogic.showsMistralVibe(model.providers), let read = model.providers?.mistralVibe {
+            MistralVibeUsageCard(read: read, now: now)
         }
         if model.loadingProviders && model.providers == nil {
             HStack(spacing: 10) {
@@ -273,6 +278,9 @@ struct ServerUsageView: View {
         }
         if PlanUsageLogic.showsMistral(model.providers) {
             parts.append(String(localized: "Mistral’s numbers are codeg’s estimate from Pi’s session logs: codeg doesn’t call Mistral or read your key."))
+        }
+        if PlanUsageLogic.showsMistralVibe(model.providers) {
+            parts.append(String(localized: "Mistral Vibe’s numbers come from Vibe itself (an empty session, no prompt); codeg never reads its credentials."))
         }
         if model.report?.pool != nil {
             parts.append(String(localized: "Account-pool numbers come from maxpool’s local status endpoint; codeg reads only the proxy’s address and key from its config, never the accounts’ sign-ins."))
@@ -366,38 +374,15 @@ struct ServerUsageView: View {
     @ViewBuilder
     private var noticeView: some View {
         if let notice = model.notice {
-            VStack(spacing: 2) {
-                Text(verbatim: notice.text)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(notice.tone == .error ? Theme.danger : Theme.textPrimary)
-                if let detail = notice.detail {
-                    Text(verbatim: detail)
-                        .font(.caption2)
-                        .foregroundStyle(Theme.textSecondary)
+            UsageNoticeBanner(notice: notice) { model.notice = nil }
+                .padding(.horizontal, Theme.Layout.screenHMargin)
+                .padding(.top, 6)
+                .padding(.bottom, 10)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .task(id: notice.id) {
+                    try? await Task.sleep(for: .seconds(notice.tone == .error ? 6 : 4))
+                    if !Task.isCancelled, model.notice?.id == notice.id { model.notice = nil }
                 }
-            }
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 11)
-            .glassEffect(.regular.tint(tint(notice.tone).opacity(0.18)),
-                         in: RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous))
-            .padding(.horizontal, 24)
-            .padding(.bottom, 18)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-            .onTapGesture { model.notice = nil }
-            .task(id: notice.id) {
-                try? await Task.sleep(for: .seconds(notice.tone == .error ? 6 : 4))
-                if !Task.isCancelled, model.notice?.id == notice.id { model.notice = nil }
-            }
-        }
-    }
-
-    private func tint(_ tone: UsageNotice.Tone) -> Color {
-        switch tone {
-        case .success: DiffPalette.addText
-        case .info: Theme.accent
-        case .warning: Theme.warning
-        case .error: Theme.danger
         }
     }
 }

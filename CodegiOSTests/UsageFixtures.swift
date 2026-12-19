@@ -3,7 +3,9 @@ import Foundation
 /// Real answers of the box's codeg (2026-12-16), read-only routes, with the
 /// account names and emails replaced: `get_plan_usage` (the Claude account
 /// pool, Codex and Grok), `get_provider_usage` (Grok, Google Antigravity,
-/// Mistral, Pi), `get_limit_resets` (Codex) and `usage_pool_manage_info`.
+/// Mistral, Mistral Vibe, Pi), `get_limit_resets` (Codex) and
+/// `usage_pool_manage_info`. Mistral Vibe's read is the box's answer of
+/// 2026-12-19 (fork.282), its ask time set to the others'.
 /// ``macPlanUsage`` is the same pool as the Mac's codeg shows it: every
 /// account mirrored from the box, its name ending in " ☁".
 enum UsageFixtures {
@@ -987,6 +989,20 @@ enum UsageFixtures {
   "prices_as_of": "2026-12-07",
   "console_url": "https://console.mistral.ai/usage",
   "checked_at": 1797423838
+ },
+ "mistral_vibe": {
+  "state": "ok",
+  "message": null,
+  "checked_at": 1797423828,
+  "allowance": {
+   "account_status": "ready",
+   "plan_kind": "chat",
+   "plan_name": "INDIVIDUAL",
+   "plan_title": "Pro",
+   "used_percent": 0.00925574,
+   "resets_at": 1798761600,
+   "payg_enabled": false
+  }
  },
  "unreported": [
   {

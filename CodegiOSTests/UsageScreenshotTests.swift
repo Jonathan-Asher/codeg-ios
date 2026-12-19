@@ -9,7 +9,8 @@ import XCTest
 /// `usage-box-<page>-*.png` (the whole screen, page by page, light and dark),
 /// `usage-mac-*.png` (the Mac's mirrored pool after it refused a new order),
 /// `usage-zh-*.png` and `usage-rtl-*.png` (Chinese, right to left),
-/// `usage-reserve-*.png`, `usage-rename-*.png` and `usage-sign-in-*.png`.
+/// `usage-reserve-*.png`, `usage-rename-*.png`, `usage-sign-in-*.png` and
+/// `usage-vibe-*.png` (the Mistral Vibe card's states).
 @MainActor
 final class UsageScreenshotTests: XCTestCase {
     private func loadedModel(_ server: MockCodegServer) async -> UsageModel {
@@ -57,6 +58,48 @@ final class UsageScreenshotTests: XCTestCase {
             self.screen(model)
                 .environment(\.layoutDirection, .rightToLeft)
                 .environment(\.locale, Locale(identifier: "he"))
+        }
+    }
+
+    /// The Mistral Vibe card from the box's month to a used-up allowance, and
+    /// why it has no numbers when Vibe isn't signed in.
+    func testTheMistralVibeCard() throws {
+        func read(_ state: String, _ used: Double?, payg: Bool = false, message: String? = nil) -> MistralVibeUsageRead {
+            MistralVibeUsageRead(state: state, message: message, checkedAt: UsageFixtures.now,
+                                 allowance: used == nil && state != "ok" ? nil : MistralVibeAllowance(
+                                    accountStatus: "ready", planKind: "chat", planName: "INDIVIDUAL", planTitle: "Pro",
+                                    usedPercent: used, resetsAt: 1_798_761_600, paygEnabled: payg))
+        }
+        let reads = [
+            read("ok", 0.00925574),
+            read("ok", 86),
+            read("ok", 100),
+            read("ok", 112, payg: true),
+            read("not_signed_in", nil, message: "Mistral Vibe isn't signed in."),
+        ]
+        let now = UsageFixtures.now + 60
+        let cards = {
+            VStack(spacing: 16) {
+                ForEach(reads.indices, id: \.self) { index in
+                    MistralVibeUsageCard(read: reads[index], now: now)
+                }
+            }
+            .padding(.horizontal, Theme.Layout.screenHMargin)
+            .padding(.vertical, 24)
+        }
+        try Shot.shootPages("usage-vibe") {
+            ZStack {
+                CodegBackground()
+                ScrollView { cards() }
+            }
+        }
+        try Shot.shootPages("usage-vibe-rtl", styles: [.light], maxPages: 1) {
+            ZStack {
+                CodegBackground()
+                ScrollView { cards() }
+            }
+            .environment(\.layoutDirection, .rightToLeft)
+            .environment(\.locale, Locale(identifier: "he"))
         }
     }
 

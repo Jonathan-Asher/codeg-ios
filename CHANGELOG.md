@@ -27,6 +27,13 @@ the text as the git tag message and the GitHub Release notes.
   and whether Vibe is signed in to Mistral, with how to sign in, install and
   upgrade on the machine codeg runs on; nothing is changed from the phone.
 
+- Mistral Vibe on Usage & Subscriptions (2026-12-19). Beside the Mistral
+  card, a Mistral Vibe card shows how much of this month's Vibe allowance is
+  used, when it resets, the plan and whether pay-as-you-go is on, with a
+  warning from 80% and when it is used up, as the desktop's card does. When
+  Vibe reports no numbers it says why (not signed in, signed in with an API
+  key, a Team plan, or Vibe's own reason).
+
 - Usage & Subscriptions (2026-12-16). Settings › Usage & Subscriptions
   shows, for each codeg server, what the desktop's Subscription usage page
   shows. The Claude account pool lists every account with its 5-hour and
@@ -859,6 +866,11 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Fixed
 
+- A refused change on Usage & Subscriptions is easy to read (2026-12-19).
+  "That didn't work: …" and the other notices after a change now show in an
+  opaque banner below the screen's content, in the normal text color with a
+  colored icon and edge and a close button, instead of red text on a tinted
+  glass drawn over the cards' bars.
 - Turning an agent on or off, or saving it, no longer resets its model
   provider binding (2026-12-19). These saves now send back the provider's
   format and the binding's model value as stored, so a bound agent keeps

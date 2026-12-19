@@ -145,6 +145,76 @@ struct UsageNoteBox<Content: View>: View {
     }
 }
 
+/// What a change came to, as an opaque banner: the words in the text colors
+/// and the tone only on the icon and the edge, so a refusal reads in light and
+/// dark alike (red words on red-tinted glass over a red bar didn't). The
+/// screen puts it below its content, never over a card.
+struct UsageNoticeBanner: View {
+    let notice: UsageNotice
+    let dismiss: () -> Void
+
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
+    }
+
+    private var tint: Color {
+        switch notice.tone {
+        case .success: DiffPalette.addText
+        case .info: Theme.accent
+        case .warning: Theme.warning
+        case .error: Theme.danger
+        }
+    }
+
+    private var symbol: String {
+        switch notice.tone {
+        case .success: "checkmark.circle.fill"
+        case .info: "info.circle.fill"
+        case .warning: "exclamationmark.triangle.fill"
+        case .error: "exclamationmark.circle.fill"
+        }
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(tint)
+                .padding(.top, 1)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: notice.text)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.textPrimary)
+                if let detail = notice.detail {
+                    Text(verbatim: detail)
+                        .font(.caption)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: dismiss) {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Theme.textTertiary)
+                    .frame(width: 30, height: 30)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Dismiss"))
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 6)
+        .padding(.vertical, 10)
+        .background(Theme.bgElevated, in: shape)
+        .overlay(shape.strokeBorder(tint.opacity(0.55), lineWidth: 1))
+        .shadow(color: .black.opacity(0.18), radius: 14, y: 4)
+        .contentShape(shape)
+        .onTapGesture(perform: dismiss)
+    }
+}
+
 /// The icon a card leads with: an agent's own mark, or a symbol.
 struct UsageProviderIcon: View {
     let agent: AgentType?

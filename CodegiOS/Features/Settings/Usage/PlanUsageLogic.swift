@@ -487,6 +487,32 @@ enum PlanUsageLogic {
         return read.configured || read.calls > 0 || read.previousPeriodCalls > 0
     }
 
+    /// The Mistral Vibe card shows once `vibe-acp` is installed on the server.
+    static func showsMistralVibe(_ report: ProviderUsageReport?) -> Bool {
+        guard let read = report?.mistralVibe else { return false }
+        return read.state != "not_installed"
+    }
+
+    /// Amber from this share of the month's Vibe allowance used.
+    static let vibeWarnPercent: Double = 80
+
+    /// Red once the allowance is used up and pay-as-you-go is off (Vibe
+    /// pauses), amber from 80%.
+    static func vibeLevel(_ allowance: MistralVibeAllowance) -> Level {
+        let used = allowance.usedPercent ?? 0
+        if used >= 100 && allowance.paygEnabled != true { return .critical }
+        if used >= vibeWarnPercent { return .high }
+        return .normal
+    }
+
+    /// The plan's name as Mistral gives it ("Pro"), else its raw name.
+    static func vibePlanLabel(_ allowance: MistralVibeAllowance?) -> String? {
+        for value in [allowance?.planTitle, allowance?.planName] {
+            if let text = value?.trimmingCharacters(in: .whitespaces), !text.isEmpty { return text }
+        }
+        return nil
+    }
+
     /// Grok gets a card once it has a reading, or once the ask said
     /// something other than "not installed".
     static func showsGrok(_ snapshot: PlanUsageSnapshot?, _ read: GrokUsageRead?) -> Bool {

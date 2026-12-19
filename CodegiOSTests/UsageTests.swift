@@ -57,6 +57,13 @@ final class UsageLogicTests: XCTestCase {
         XCTAssertEqual(providers.grok?.state, "ok")
         XCTAssertEqual(providers.antigravity?.groups.count, 2)
         XCTAssertEqual(providers.mistral?.calls, 502)
+        let vibe = try XCTUnwrap(providers.mistralVibe)
+        XCTAssertEqual(vibe.state, "ok")
+        XCTAssertEqual(vibe.allowance?.planKind, "chat")
+        XCTAssertEqual(vibe.allowance?.planTitle, "Pro")
+        XCTAssertEqual(vibe.allowance?.usedPercent ?? 0, 0.00925574, accuracy: 1e-9)
+        XCTAssertEqual(vibe.allowance?.resetsAt, 1_798_761_600)
+        XCTAssertEqual(vibe.allowance?.paygEnabled, false)
         let pi = try XCTUnwrap(providers.unreported?.first)
         XCTAssertEqual(pi.agentType, "pi")
         XCTAssertEqual(pi.tokens7d, 14_412_447)
@@ -152,6 +159,40 @@ final class UsageLogicTests: XCTestCase {
         XCTAssertNil(PlanUsageLogic.realResetTime(0))
     }
 
+    /// The desktop's Mistral Vibe card rules (`plan-usage-mistral-vibe.tsx`,
+    /// `showsMistralVibeCard`).
+    func testTheMistralVibeCardsRules() throws {
+        let providers = try decode(ProviderUsageReport.self, UsageFixtures.providerUsage)
+        XCTAssertTrue(PlanUsageLogic.showsMistralVibe(providers))
+        let box = try XCTUnwrap(providers.mistralVibe?.allowance)
+        XCTAssertEqual(PlanUsageLogic.vibeLevel(box), .normal)
+        XCTAssertEqual(PlanUsageLogic.vibePlanLabel(box), "Pro")
+
+        let older = try decode(ProviderUsageReport.self, #"{"grok":null,"antigravity":null,"mistral":null,"unreported":[]}"#)
+        XCTAssertNil(older.mistralVibe, "a server before fork.282 sends none")
+        XCTAssertFalse(PlanUsageLogic.showsMistralVibe(older))
+        let missing = try decode(ProviderUsageReport.self,
+                                 #"{"mistral_vibe":{"state":"not_installed","message":null,"checked_at":3,"allowance":null}}"#)
+        XCTAssertFalse(PlanUsageLogic.showsMistralVibe(missing), "no card until vibe-acp is installed")
+        let signedOut = try decode(ProviderUsageReport.self,
+                                   #"{"mistral_vibe":{"state":"not_signed_in","message":"sign in","checked_at":3,"allowance":null}}"#)
+        XCTAssertTrue(PlanUsageLogic.showsMistralVibe(signedOut))
+
+        func allowance(_ used: Double?, payg: Bool = false, title: String? = "Pro",
+                       name: String? = "INDIVIDUAL") -> MistralVibeAllowance {
+            MistralVibeAllowance(accountStatus: "ready", planKind: "chat", planName: name, planTitle: title,
+                                 usedPercent: used, resetsAt: 1_798_761_600, paygEnabled: payg)
+        }
+        XCTAssertEqual(PlanUsageLogic.vibeLevel(allowance(79.9)), .normal)
+        XCTAssertEqual(PlanUsageLogic.vibeLevel(allowance(80)), .high)
+        XCTAssertEqual(PlanUsageLogic.vibeLevel(allowance(100)), .critical, "Vibe pauses until the reset")
+        XCTAssertEqual(PlanUsageLogic.vibeLevel(allowance(120, payg: true)), .high, "pay-as-you-go keeps it going")
+        XCTAssertEqual(PlanUsageLogic.vibeLevel(allowance(nil)), .normal)
+        XCTAssertEqual(PlanUsageLogic.vibePlanLabel(allowance(1, title: " ")), "INDIVIDUAL")
+        XCTAssertNil(PlanUsageLogic.vibePlanLabel(allowance(1, title: nil, name: nil)))
+        XCTAssertNil(PlanUsageLogic.vibePlanLabel(nil))
+    }
+
     func testCodexResetGroups() throws {
         let resets = try XCTUnwrap(try decode(LimitResetsReport.self, UsageFixtures.limitResets).provider("codex"))
         let groups = PlanUsageLogic.groupLimitResets(resets.items)
@@ -186,6 +227,33 @@ final class UsageLogicTests: XCTestCase {
         XCTAssertEqual(UsageFormat.tokens(14_412_447), "14.4M")
         XCTAssertEqual(UsageFormat.tokens(168_820_845), "169M")
         XCTAssertEqual(UsageFormat.tokens(980), "980")
+    }
+}
+
+/// What the Mistral Vibe card says when Vibe reported no numbers.
+@MainActor
+final class MistralVibeCardTests: XCTestCase {
+    private func read(_ json: String) throws -> MistralVibeUsageRead {
+        try decode(MistralVibeUsageRead.self, json)
+    }
+
+    func testWhyThereAreNoNumbers() throws {
+        let signedOut = try read(#"{"state":"not_signed_in","message":"Mistral Vibe isn't signed in.","checked_at":7,"allowance":null}"#)
+        XCTAssertEqual(MistralVibeUsageCard.copy(signedOut).title, "Vibe isn’t signed in")
+        XCTAssertTrue(MistralVibeUsageCard.copy(signedOut).hint.contains("vibe --setup"))
+
+        let apiKey = try read(#"{"state":"unsupported","message":"Vibe is signed in with an API key billed per use.","checked_at":7,"allowance":{"account_status":"ready","plan_kind":"api","plan_name":null,"plan_title":null,"used_percent":null,"resets_at":null,"payg_enabled":false}}"#)
+        XCTAssertEqual(MistralVibeUsageCard.copy(apiKey).title, "Signed in with an API key")
+
+        let team = try read(#"{"state":"team_managed","message":"Your admin can see the Team plan's usage.","checked_at":7,"allowance":null}"#)
+        XCTAssertEqual(MistralVibeUsageCard.copy(team).title, "Managed by your team")
+        XCTAssertEqual(MistralVibeUsageCard.copy(team).hint, "Your admin can see the Team plan's usage.")
+
+        let failed = try read(#"{"state":"failed","message":"whoami failed","checked_at":7,"allowance":null}"#)
+        XCTAssertEqual(MistralVibeUsageCard.copy(failed).title, "Couldn’t read the Vibe allowance")
+        XCTAssertEqual(MistralVibeUsageCard.copy(failed).hint, "whoami failed", "the server's own words")
+        let silent = try read(#"{"state":"failed","message":null,"checked_at":7,"allowance":null}"#)
+        XCTAssertEqual(MistralVibeUsageCard.copy(silent).hint, "Try Refresh in a moment.")
     }
 }
 

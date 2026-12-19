@@ -368,7 +368,7 @@ final class UsageModel {
         let read = try await transport.setMistralPlan(credits: credits, billingDay: billingDay)
         let old = providers
         providers = ProviderUsageReport(grok: old?.grok, antigravity: old?.antigravity, mistral: read,
-                                        unreported: old?.unreported)
+                                        mistralVibe: old?.mistralVibe, unreported: old?.unreported)
     }
 
     // MARK: - Plumbing

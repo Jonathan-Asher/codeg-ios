@@ -282,6 +282,37 @@ struct MistralPlanRead: Decodable, Equatable, Sendable {
     let checkedAt: TimeInterval?
 }
 
+/// What Mistral Vibe's own account read reported (`acp/mistral_vibe.rs`).
+struct MistralVibeAllowance: Decodable, Equatable, Sendable {
+    /// `ready`, `missing_key`, `unauthorized` or `unavailable`.
+    let accountStatus: String?
+    /// `chat` (a Vibe plan), `api` (a key billed per use) or `mistral_code`.
+    let planKind: String?
+    let planName: String?
+    let planTitle: String?
+    /// 0–100 of the month's Vibe allowance (past 100 with pay-as-you-go);
+    /// nil when Mistral reported no allowance.
+    let usedPercent: Double?
+    /// When the allowance resets (epoch seconds).
+    let resetsAt: TimeInterval?
+    /// Use past 100% is billed instead of paused.
+    let paygEnabled: Bool?
+}
+
+/// The newest ask of Mistral Vibe (`vibe-acp`'s `_account/read`, through an
+/// empty session: no prompt, nothing billed).
+struct MistralVibeUsageRead: Decodable, Equatable, Sendable {
+    /// `ok`, `not_installed`, `not_signed_in`, `team_managed`, `unsupported`
+    /// or `failed`.
+    let state: String
+    /// Why there are no numbers, for a state other than `ok`.
+    let message: String?
+    let checkedAt: TimeInterval
+    /// What Vibe reported, also for a plan without an allowance (so the card
+    /// can say which plan it is).
+    let allowance: MistralVibeAllowance?
+}
+
 /// An agent codeg ran lately whose plan limits nothing reports.
 struct UnreportedAgentUsage: Decodable, Equatable, Sendable, Identifiable {
     let agentType: String
@@ -331,6 +362,8 @@ struct ProviderUsageReport: Decodable, Equatable, Sendable {
     let grok: GrokUsageRead?
     let antigravity: AntigravityQuotaRead?
     let mistral: MistralPlanRead?
+    /// Since codeg 0.52.1-fork.282; nil from an older server.
+    let mistralVibe: MistralVibeUsageRead?
     let unreported: [UnreportedAgentUsage]?
 }
 

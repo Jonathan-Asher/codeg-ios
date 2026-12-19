@@ -4295,8 +4295,18 @@ word still decodes.
   why it couldn't be asked; Google Antigravity's model groups or its empty
   states (CLI not installed, not signed in, an API key, unparsed output with
   what the CLI printed); Mistral's billing month through Pi with Plan
-  Settings (`set_mistral_plan_settings`); and the agents that report no
-  limits, with codeg's own token counts.
+  Settings (`set_mistral_plan_settings`); Mistral Vibe's monthly allowance
+  (`get_provider_usage`'s `mistral_vibe`, from fork.282: Vibe's own
+  `_account/read` through an empty session) with its plan, pay-as-you-go,
+  reset and the desktop's levels (amber from 80%, red at 100% unless
+  pay-as-you-go is on), shown once `vibe-acp` is installed, or why it has no
+  numbers; and the agents that report no limits, with codeg's own token
+  counts.
+- **Notices.** A change's outcome shows in `UsageNoticeBanner`: opaque
+  (`Theme.bgElevated`), the words in the text colors and the tone only on its
+  icon and edge, set below the content with `safeAreaInset` so the scroll
+  view makes room for it and it doesn't sit over a card (the first version
+  drew red words on a red-tinted glass over the pool's bars).
 - **Not here.** The desktop's Token usage page (by session, sub-agent and
   pool account, `token_usage_*`) is not on the phone yet.
   `get_claude_plan_settings` is Claude Code's plan-mode settings, not usage.
@@ -4304,7 +4314,8 @@ word still decodes.
   `PoolSignInFlowTests`) on the box's real answers (`UsageFixtures`, account
   names replaced): the desktop's rules, every change's body through the
   app's client and the mock server, refusals, the sign-in steps.
-  `UsageScreenshotTests` writes `usage-*.png` to the compose screenshots.
+  `UsageScreenshotTests` writes `usage-*.png` to the compose screenshots
+  (`usage-vibe-*` the Vibe card's states).
 
 ### Google Antigravity and Mistral Vibe
 

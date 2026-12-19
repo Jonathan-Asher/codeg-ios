@@ -18856,6 +18856,171 @@
           }
         }
       }
+    },
+    "Pay-as-you-go on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已开启按量付费"
+          }
+        }
+      }
+    },
+    "Allowance used up" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "额度已用完"
+          }
+        }
+      }
+    },
+    "Asked of Vibe itself: the monthly Vibe allowance its /usage screen shows" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直接询问 Vibe：其 /usage 页面显示的每月 Vibe 额度"
+          }
+        }
+      }
+    },
+    "Separate from the Mistral card’s API credits: codeg’s Vibe sessions draw on this allowance. Reading it opens an empty Vibe session and sends no prompt." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "与 Mistral 卡片上的 API 额度不同：codeg 的 Vibe 会话消耗的是这份额度。读取时会打开一个空的 Vibe 会话，不发送任何提示。"
+          }
+        }
+      }
+    },
+    "This month’s Vibe allowance" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本月 Vibe 额度"
+          }
+        }
+      }
+    },
+    "This month’s Vibe allowance is used up: Vibe pauses until it resets." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本月 Vibe 额度已用完：重置前 Vibe 将暂停。"
+          }
+        }
+      }
+    },
+    "Over %@ of this month’s Vibe allowance is used." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本月 Vibe 额度已用超过 %@。"
+          }
+        }
+      }
+    },
+    "Vibe isn’t signed in" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vibe 未登录"
+          }
+        }
+      }
+    },
+    "Run vibe --setup in a terminal on the machine codeg runs on, then refresh." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在运行 codeg 的机器的终端中运行 vibe --setup，然后刷新。"
+          }
+        }
+      }
+    },
+    "Vibe is signed in with an API key billed per use, so there is no Vibe allowance. Sign in with your Mistral account (vibe --setup) to use it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vibe 是用按量计费的 API 密钥登录的，因此没有 Vibe 额度。要使用额度，请用你的 Mistral 账号登录（vibe --setup）。"
+          }
+        }
+      }
+    },
+    "No Vibe allowance to show" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有可显示的 Vibe 额度"
+          }
+        }
+      }
+    },
+    "This Vibe can’t report its allowance. Update Vibe, then refresh." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个版本的 Vibe 无法报告额度。请更新 Vibe 后刷新。"
+          }
+        }
+      }
+    },
+    "Your admin can see the Team plan’s usage." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的管理员可以查看 Team 套餐的用量。"
+          }
+        }
+      }
+    },
+    "Couldn’t read the Vibe allowance" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未能读取 Vibe 额度"
+          }
+        }
+      }
+    },
+    "Mistral Vibe’s numbers come from Vibe itself (an empty session, no prompt); codeg never reads its credentials." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mistral Vibe 的数据来自 Vibe 本身（空会话、无提示）；codeg 从不读取其凭据。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
