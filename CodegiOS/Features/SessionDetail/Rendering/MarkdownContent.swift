@@ -89,6 +89,11 @@ struct MarkdownContent: View {
                 view(for: block, at: idx, in: document,
                      caret: streaming && idx == lastIndex && Self.isParagraph(block))
                     .blockDirection(block.direction)
+                    // Each block gets the height it needs. Without this a
+                    // list row shares its height out among the blocks, and a
+                    // quote's bar, which stretches, takes some from a taller
+                    // code block, whose last lines are then cut off.
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

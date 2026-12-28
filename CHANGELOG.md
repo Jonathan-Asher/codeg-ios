@@ -879,6 +879,9 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Fixed
 
+- Code in a reply that also has a quote is shown whole (2026-12-28). The
+  quote's bar took some of the height a taller code block needed, so the
+  block's last lines were missing, with "…" at the end.
 - A refused change on Usage & Subscriptions is easy to read (2026-12-19).
   "That didn't work: …" and the other notices after a change now show in an
   opaque banner below the screen's content, in the normal text color with a

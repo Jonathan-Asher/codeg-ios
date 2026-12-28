@@ -156,6 +156,20 @@ final class CopyPartsMenuTests: XCTestCase {
         XCTAssertEqual(UIPasteboard.general.string, "Third.\n\nFourth.")
     }
 
+    /// A row shares its height out among the blocks of a reply; a quote used
+    /// to take some of it from the code, whose last lines were then cut off.
+    func testAQuoteTakesNoHeightFromTheCodeBelowIt() throws {
+        let code = "```\none\ntwo\nthree\nfour\n```"
+        func heightOfTheCode(in raw: String) throws -> CGFloat {
+            try show(row { MarkdownContent(raw: raw) })
+            let part = try XCTUnwrap(try partsDownTheScreen().first { $0.copied == "one\ntwo\nthree\nfour" })
+            return try part.press.lifted().height
+        }
+        let alone = try heightOfTheCode(in: code)
+        XCTAssertGreaterThan(alone, 80, "a header and four lines")
+        XCTAssertEqual(try heightOfTheCode(in: "> A quote.\n\n" + code), alone, accuracy: 1)
+    }
+
     /// Rows that go off the screen and come back, and a text that changes.
     func testTheMenuFollowsItsRow() throws {
         let texts = (0..<40).map { "Reply \($0).\n\nIts end \($0)." }
