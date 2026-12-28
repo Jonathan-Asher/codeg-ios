@@ -170,6 +170,28 @@ final class CopyPartsMenuTests: XCTestCase {
         XCTAssertEqual(try heightOfTheCode(in: "> A quote.\n\n" + code), alone, accuracy: 1)
     }
 
+    /// The lifted part is a picture of the text as the app shows it, on a card
+    /// that is drawn in a window of the system's: the card keeps the app's
+    /// light or dark, also where the phone is set to the other.
+    func testTheLiftedPartIsOnACardOfTheAppsOwnAppearance() throws {
+        for style in Shot.styles {
+            try show(row { MarkdownContent(raw: reply) })
+            window.overrideUserInterfaceStyle = style
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            let press = try XCTUnwrap(try partsDownTheScreen().first).press
+            let preview = try XCTUnwrap(press.interaction.delegate?.contextMenuInteraction?(
+                press.interaction, configuration: press.configuration,
+                highlightPreviewForItemWithIdentifier: press.configuration.identifier))
+            let card = try XCTUnwrap(preview.parameters.backgroundColor)
+            let wanted = UIColor(Theme.bgElevated).resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
+            for phone in [UIUserInterfaceStyle.light, .dark] {
+                let shown = card.resolvedColor(with: UITraitCollection(userInterfaceStyle: phone))
+                XCTAssertEqual(shown.cgColor.components, wanted.cgColor.components,
+                               "app \(style.rawValue), phone \(phone.rawValue)")
+            }
+        }
+    }
+
     /// Rows that go off the screen and come back, and a text that changes.
     func testTheMenuFollowsItsRow() throws {
         let texts = (0..<40).map { "Reply \($0).\n\nIts end \($0)." }

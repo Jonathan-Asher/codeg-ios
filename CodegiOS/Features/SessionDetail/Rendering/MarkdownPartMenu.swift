@@ -201,7 +201,9 @@ final class MarkdownPartMenuView: UIView, UIContextMenuInteractionDelegate {
         picture.frame = CGRect(origin: CGPoint(x: margin.width, y: margin.height), size: place.size)
         card.addSubview(picture)
         let parameters = UIPreviewParameters()
-        parameters.backgroundColor = UIColor(Theme.bgElevated)
+        // The menu is drawn in a window of the system's, which has the phone's
+        // light or dark; the picture of the text has the app's.
+        parameters.backgroundColor = UIColor(Theme.bgElevated).resolvedColor(with: area.traitCollection)
         parameters.visiblePath = UIBezierPath(roundedRect: card.bounds, cornerRadius: Theme.Radius.sm)
         return UITargetedPreview(view: card, parameters: parameters,
                                  target: UIPreviewTarget(container: area, center: CGPoint(x: place.midX, y: place.midY)))
