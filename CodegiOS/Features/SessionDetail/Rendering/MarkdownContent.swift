@@ -67,28 +67,35 @@ struct MarkdownContent: View {
 
     @Environment(\.selectText) private var selectText
 
-    /// Long press: Copy and Select Text, where the screen offers the sheet,
-    /// once the text has stopped streaming. Otherwise each text keeps its own
-    /// Copy.
+    /// Where the text's parts are, for the long-press menu.
+    @State private var frames = MarkdownPartFrames()
+
+    /// Long press: the menu of the part under the finger (`MarkdownPartMenu`),
+    /// where the screen offers the Select Text sheet, once the text has
+    /// stopped streaming. Otherwise each text keeps its own Copy.
     private var offersMenu: Bool { selectText != nil && !streaming }
 
-    private var blocks: [MarkdownBlock] {
-        streaming ? MarkdownContent.parseBlocks(raw) : MarkdownContent.blocks(for: raw)
+    private var document: MarkdownDocument {
+        streaming ? MarkdownContent.parse(raw) : MarkdownContent.document(for: raw)
     }
 
     var body: some View {
-        let parsed = blocks
-        let lastIndex = parsed.count - 1
+        let document = self.document
+        let lastIndex = document.blocks.count - 1
         VStack(alignment: .leading, spacing: Theme.Typography.blockSpacing) {
-            ForEach(Array(parsed.enumerated()), id: \.offset) { idx, block in
+            ForEach(Array(document.blocks.enumerated()), id: \.offset) { idx, block in
                 // Streaming "typing" caret rides the trailing paragraph only —
                 // a code/list/table tail is self-evidently in progress already.
-                view(for: block, caret: streaming && idx == lastIndex && Self.isParagraph(block))
+                view(for: block, at: idx, in: document,
+                     caret: streaming && idx == lastIndex && Self.isParagraph(block))
                     .blockDirection(block.direction)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .selectTextMenu(.markdown(raw), enabled: offersMenu)
+        .coordinateSpace(MarkdownPartFrames.space)
+        .background {
+            if offersMenu { MarkdownPartMenu(document: document, frames: frames) }
+        }
     }
 
     private static func isParagraph(_ block: MarkdownBlock) -> Bool {
@@ -97,7 +104,10 @@ struct MarkdownContent: View {
     }
 
     @ViewBuilder
-    private func view(for block: MarkdownBlock, caret: Bool = false) -> some View {
+    private func view(for block: MarkdownBlock, at index: Int, in document: MarkdownDocument,
+                      caret: Bool = false) -> some View {
+        let first = document.firstPart[index]
+        let menuFrames = offersMenu ? frames : nil
         switch block {
         // Every block is laid out in its own direction (applied in `body`), so
         // `.leading` here is the right edge of a right-to-left block.
@@ -114,6 +124,7 @@ struct MarkdownContent: View {
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .markdownPart(first, of: document, in: menuFrames)
             }
 
         case .heading(let level, let a):
@@ -126,19 +137,22 @@ struct MarkdownContent: View {
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .markdownPart(first, of: document, in: menuFrames)
                 .padding(.top, 2)
 
         case .bulletList(let items, _):
             VStack(alignment: .leading, spacing: Theme.Typography.listItemSpacing) {
-                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                ForEach(Array(items.enumerated()), id: \.offset) { offset, item in
                     listRow(marker: "•", content: item)
+                        .markdownPart(first + offset, of: document, in: menuFrames)
                 }
             }
 
         case .numberedList(let items, _):
             VStack(alignment: .leading, spacing: Theme.Typography.listItemSpacing) {
-                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                ForEach(Array(items.enumerated()), id: \.offset) { offset, item in
                     listRow(marker: item.marker, content: item.content)
+                        .markdownPart(first + offset, of: document, in: menuFrames)
                 }
             }
 
@@ -157,15 +171,18 @@ struct MarkdownContent: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .markdownPart(first, of: document, in: menuFrames)
 
         case .code(let lang, let code):
-            CodeBlockView(code: code, language: lang)
+            CodeBlockView(code: code, language: lang, offersMenu: !offersMenu)
+                .markdownPart(first, of: document, in: menuFrames)
 
         case .rule:
             Rectangle().fill(Theme.hairline).frame(height: 0.5).padding(.vertical, 2)
 
         case .table(let header, let rows, _):
             MarkdownTable(header: header, rows: rows)
+                .markdownPart(first, of: document, in: menuFrames)
         }
     }
 
@@ -286,9 +303,9 @@ extension MarkdownContent {
     /// Parse into blocks, memoized per source string (block parsing is heavier
     /// than inline; the cache keeps recycled `List` rows free). Main-thread-only,
     /// like `MarkdownText`'s cache.
-    static func blocks(for raw: String) -> [MarkdownBlock] {
+    static func document(for raw: String) -> MarkdownDocument {
         if let hit = cache[raw] { return hit }
-        let parsed = parseBlocks(raw)
+        let parsed = parse(raw)
         cache[raw] = parsed
         order.append(raw)
         if order.count > limit {
@@ -298,32 +315,46 @@ extension MarkdownContent {
         return parsed
     }
 
-    private static var cache: [String: [MarkdownBlock]] = [:]
+    private static var cache: [String: MarkdownDocument] = [:]
     private static var order: [String] = []
     private static let limit = 300
 
-    static func parseBlocks(_ raw: String) -> [MarkdownBlock] {
-        let lines = raw.components(separatedBy: "\n")
+    static func parseBlocks(_ raw: String) -> [MarkdownBlock] { parse(raw).blocks }
+
+    /// The text's blocks, and where each of them (and each list item) is in
+    /// the source.
+    static func parse(_ raw: String) -> MarkdownDocument {
+        let ranges = MarkdownSource.lines(of: raw[...])
+        let lines = ranges.map { raw[$0] }
         var blocks: [MarkdownBlock] = []
+        var parts: [MarkdownPart] = []
         var i = 0
         func inline(_ s: String) -> MarkdownInline {
             MarkdownInline(text: MarkdownText.attributed(from: s), direction: TextDirection.detect(s))
+        }
+        /// Notes lines `start..<end` as (an item of) the block added next.
+        func part(_ kind: MarkdownPart.Kind, _ start: Int, _ end: Int) {
+            parts.append(MarkdownPart(kind: kind, block: blocks.count,
+                                      source: ranges[start].lowerBound..<ranges[end - 1].upperBound,
+                                      indent: MarkdownSource.indent(of: lines[start])))
         }
 
         while i < lines.count {
             let line = lines[i]
             let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let start = i
 
             // Fenced code block.
             if let fence = fenceMarker(trimmed) {
                 let lang = String(trimmed.dropFirst(fence.count)).trimmingCharacters(in: .whitespaces)
-                var bodyLines: [String] = []
+                var bodyLines: [Substring] = []
                 i += 1
                 while i < lines.count {
                     let t = lines[i].trimmingCharacters(in: .whitespaces)
                     if t.hasPrefix(fence), t.allSatisfy({ $0 == fence.first }) { i += 1; break }
                     bodyLines.append(lines[i]); i += 1
                 }
+                part(.code, start, i)
                 blocks.append(.code(language: lang.isEmpty ? nil : lang, code: bodyLines.joined(separator: "\n")))
                 continue
             }
@@ -331,10 +362,12 @@ extension MarkdownContent {
             if trimmed.isEmpty { i += 1; continue }
 
             if let (level, rest) = heading(trimmed) {
+                part(.heading(level), i, i + 1)
                 blocks.append(.heading(level: level, inline(rest))); i += 1; continue
             }
 
             if isRule(trimmed) {
+                part(.rule, i, i + 1)
                 blocks.append(.rule); i += 1; continue
             }
 
@@ -347,6 +380,7 @@ extension MarkdownContent {
                     quoted.append(String(t.dropFirst()).trimmingCharacters(in: .whitespaces))
                     i += 1
                 }
+                part(.quote, start, i)
                 blocks.append(.quote(inline(quoted.joined(separator: "\n"))))
                 continue
             }
@@ -360,6 +394,7 @@ extension MarkdownContent {
                       !lines[i].trimmingCharacters(in: .whitespaces).isEmpty {
                     rows.append(tableCells(lines[i])); i += 1
                 }
+                part(.table, start, i)
                 blocks.append(.table(
                     header: header.map(inline), rows: rows.map { $0.map(inline) },
                     direction: TextDirection.detect((header + rows.joined()).joined(separator: "\n"))))
@@ -372,6 +407,7 @@ extension MarkdownContent {
                 while i < lines.count {
                     let t = lines[i].trimmingCharacters(in: .whitespaces)
                     guard let c = bulletContent(t) else { break }
+                    part(.item(number: nil), i, i + 1)
                     items.append(c); i += 1
                 }
                 blocks.append(.bulletList(
@@ -386,6 +422,7 @@ extension MarkdownContent {
                 while i < lines.count {
                     let t = lines[i].trimmingCharacters(in: .whitespaces)
                     guard let (m, c) = orderedContent(t) else { break }
+                    part(.item(number: number(m)), i, i + 1)
                     items.append((marker: m, content: inline(c))); sources.append(c); i += 1
                 }
                 blocks.append(.numberedList(
@@ -394,7 +431,7 @@ extension MarkdownContent {
             }
 
             // Paragraph: gather until a blank line or the start of another block.
-            var para: [String] = []
+            var para: [Substring] = []
             while i < lines.count {
                 let l = lines[i]
                 let t = l.trimmingCharacters(in: .whitespaces)
@@ -408,9 +445,12 @@ extension MarkdownContent {
                 if i + 1 < lines.count, l.contains("|"), isTableSeparator(lines[i + 1]) { break }
                 para.append(l); i += 1
             }
-            if !para.isEmpty { blocks.append(.paragraph(inline(para.joined(separator: "\n")))) }
+            if !para.isEmpty {
+                part(.paragraph, start, i)
+                blocks.append(.paragraph(inline(para.joined(separator: "\n"))))
+            }
         }
-        return blocks
+        return MarkdownDocument(raw: raw, blocks: blocks, parts: parts)
     }
 
     // MARK: line classifiers
@@ -421,7 +461,7 @@ extension MarkdownContent {
         return nil
     }
 
-    private static func heading(_ trimmed: String) -> (Int, String)? {
+    static func heading(_ trimmed: String) -> (Int, String)? {
         var n = 0
         for ch in trimmed { if ch == "#" { n += 1 } else { break } }
         guard (1...6).contains(n) else { return nil }
@@ -436,14 +476,14 @@ extension MarkdownContent {
         return s.allSatisfy { $0 == "-" } || s.allSatisfy { $0 == "*" } || s.allSatisfy { $0 == "_" }
     }
 
-    private static func bulletContent(_ trimmed: String) -> String? {
+    static func bulletContent(_ trimmed: String) -> String? {
         for p in ["- ", "* ", "+ "] where trimmed.hasPrefix(p) {
             return String(trimmed.dropFirst(2))
         }
         return nil
     }
 
-    private static func orderedContent(_ trimmed: String) -> (String, String)? {
+    static func orderedContent(_ trimmed: String) -> (String, String)? {
         var digits = ""
         var idx = trimmed.startIndex
         while idx < trimmed.endIndex, trimmed[idx].isNumber {
@@ -457,13 +497,18 @@ extension MarkdownContent {
         return (digits + ".", String(trimmed[trimmed.index(after: after)...]))
     }
 
-    private static func isTableSeparator(_ line: String) -> Bool {
+    /// The number in an ordered item's marker (`12.`), up to nine digits.
+    private static func number(_ marker: String) -> Int {
+        marker.compactMap(\.wholeNumberValue).prefix(9).reduce(0) { $0 * 10 + $1 }
+    }
+
+    private static func isTableSeparator(_ line: Substring) -> Bool {
         let t = line.trimmingCharacters(in: .whitespaces)
         guard t.contains("-"), t.contains("|") else { return false }
         return t.allSatisfy { $0 == "|" || $0 == "-" || $0 == ":" || $0 == " " }
     }
 
-    private static func tableCells(_ line: String) -> [String] {
+    private static func tableCells(_ line: Substring) -> [String] {
         var t = line.trimmingCharacters(in: .whitespaces)
         if t.hasPrefix("|") { t.removeFirst() }
         if t.hasSuffix("|") { t.removeLast() }

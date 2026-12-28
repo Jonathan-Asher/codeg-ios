@@ -12,6 +12,19 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Added
 
+- Copy one part of a reply (2026-12-28). A long press on a reply now lifts
+  only the part under your finger (a paragraph, a heading, a quote, a table,
+  a code block or one list item), and Copy copies that part, ready to paste:
+  a quote without its `>` marks, code without its fences, a list item
+  without its bullet or number, a heading without its `#`. Copy List copies
+  the list the item is in, Copy Section everything under the same heading,
+  bold title or numbered item, or between two dividing lines, and Copy Whole
+  Message the whole text, as Copy did before. So in a reply with five drafts
+  for five people, each can be copied on its own. An entry that would copy
+  the same as another isn't shown. Select Text is as before, for the whole
+  text, now also from a code block in a reply. Plans, reasoning, sub-agent
+  results and tool output shown as text have the same menu.
+
 - Google Antigravity and Mistral Vibe as agents (2026-12-19). Both now show
   with their own name and mark everywhere an agent appears (Antigravity's
   arch, Vibe's pixel M) instead of as an unknown agent. Settings › Agents ›

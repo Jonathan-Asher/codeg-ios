@@ -571,6 +571,36 @@
         }
       }
     },
+    "Copy List" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "复制列表"
+          }
+        }
+      }
+    },
+    "Copy Section" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "复制本节"
+          }
+        }
+      }
+    },
+    "Copy Whole Message" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "复制整条消息"
+          }
+        }
+      }
+    },
     "Select Text" : {
       "localizations" : {
         "zh-Hans" : {

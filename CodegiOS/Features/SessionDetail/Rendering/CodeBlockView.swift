@@ -50,6 +50,9 @@ struct CodeBlockView: View {
     var language: String? = nil
     /// Collapse to this many lines when the block is longer, with a toggle.
     var collapsedLineLimit: Int = 20
+    /// Off in a reply, whose own long-press menu covers its code blocks
+    /// (`MarkdownPartMenu`).
+    var offersMenu: Bool = true
 
     @State private var expanded = false
     /// Where the screen offers Select Text, a long press on the block has
@@ -85,7 +88,7 @@ struct CodeBlockView: View {
         }
         .background(Self.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.sm, style: .continuous))
         .hairlineBorder(Theme.Radius.sm)
-        .selectTextMenu(.code(trimmedTrailing), enabled: selectText != nil)
+        .selectTextMenu(.code(trimmedTrailing), enabled: selectText != nil && offersMenu)
         // Code reads left to right in every language, also inside a
         // right-to-left reply.
         .environment(\.layoutDirection, .leftToRight)

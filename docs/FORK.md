@@ -2401,12 +2401,13 @@ sheet shows), and the long-press menus of `MarkdownContent`, `CodeBlockView`,
   sheet.
 - **Where.** Your messages: Copy, Select Text, Edit Message. The agent's
   text (each part of a reply between tool calls), its reasoning, a plan, a
-  sub-agent's result and a tool's Markdown output: Copy and Select Text,
-  once the text has stopped streaming. The reply's footer: Copy, Select
-  Text and Fork from Here, for the whole reply. Code blocks (also a shell
-  command or JSON in a tool card, shown whole even when folded), a file a
-  tool read, an edit's diff (a line per row with its sign) and a tool's
-  error output: Copy and Select Text. The one-tap Copy buttons stay. These
+  sub-agent's result and a tool's Markdown output: the menu of the pressed
+  part (below) and Select Text, once the text has stopped streaming. The
+  reply's footer: Copy, Select Text and Fork from Here, for the whole reply.
+  Code blocks outside such a text (a shell command or JSON in a tool card,
+  shown whole even when folded), a file a tool read, an edit's diff (a line
+  per row with its sign) and a tool's error output: Copy and Select Text.
+  The one-tap Copy buttons stay. These
   views drop their own `.textSelection` where the menu is offered, since a
   `Text`'s own long press would take the gesture; the menus are long-press
   only, so scrolling and taps (links, expanding a card) are as before.
@@ -2416,6 +2417,64 @@ sheet shows), and the long-press menus of `MarkdownContent`, `CodeBlockView`,
   session screen presents) nothing changes: no menu, and each text keeps its
   own Copy. The presenter holds what is shown, so a reply that finishes, or
   a row that scrolls away, doesn't close the sheet.
+- **Copying one part (2026-12-28).** `Rendering/MarkdownParts.swift` (what
+  is copied) and `Rendering/MarkdownPartMenu.swift` (the menu). One reply
+  often holds several answers (five drafts for five people), so a long press
+  lifts only the block or list item under the finger, and the menu is about
+  that part. The entries, all plain copies to the pasteboard:
+  - **Copy**: the part, ready to paste. A quote without its `>` marks, code
+    without its fences (the same text as the block's one-tap Copy), a list
+    item without its marker, a heading without its `#`, and anything under a
+    list item without the indentation it has there. Otherwise the source,
+    links and bold included.
+  - **Copy List**: a list item in a list of more than one. A list the parser
+    sees as several blocks (blank lines or content between the items) is one
+    list here, with what is under its items.
+  - **Copy Section**: the innermost section the part is in, with its
+    heading.
+  - **Copy Whole Message**: all of that text, as Copy did before.
+  - **Select Text**: the whole text, also from a code block in it.
+
+  The parser (`MarkdownContent.parse`) notes each part's lines in the source
+  (`MarkdownPart.source`), and everything copied is cut from the source by
+  those ranges, never rebuilt from the parsed blocks. An entry is left out
+  when it would copy the same as another: Copy Section when the section is
+  the pressed part, its list or the whole text; Copy List when the list is
+  the whole text and more than its items; Copy Whole Message when the text
+  is one block or one list. A rule has no menu.
+- **What a section is** (`MarkdownOutline`). A heading, to the next heading
+  of its level or higher. A paragraph that is all bold (`**1. For Dana**`,
+  also with a colon or an emoji outside the bold), or whose first line is,
+  one level under the headings. A rule ends every section and is in none, so
+  `---` between drafts separates them also under one title. A numbered item
+  with content under it: the indented blocks, or, when they aren't indented
+  (agents often don't), everything up to the next number; the last item then
+  runs to the next heading, rule or the end, since nothing marks where its
+  content stops, so a closing question after it is copied too. A bullet with
+  something other than bullets under it. Bold lines after the first item
+  (`**Pros**` in each of three options) are inside the items, bold lines
+  before it are above them. What comes before the first of these is a
+  section of its own. A bullet with only bullets under it is not a section:
+  pressing a nested bullet would then offer three bullets instead of the
+  part of the reply they are in.
+- **Why a UIKit menu.** The transcript is a `List`, and SwiftUI turns a
+  `.contextMenu` inside a row into the menu of the whole row: with one on
+  every block, a press anywhere on a reply lifted all of it and opened the
+  first block's menu. So `MarkdownPartMenu`, one view behind each text, puts
+  a `UIContextMenuInteraction` on the view that holds the row (the list's
+  cell, or a scroll view's content). It sees every press on the text, while
+  taps on links, the code blocks' buttons and scrolling go where they did.
+  Each part notes its frame (`markdownPart`, a geometry change written to a
+  plain object, which redraws nothing), the press is matched to a frame, or
+  to the nearest within half the space between blocks, and the part is lifted
+  as a picture on a card over its place. The entries are looked up in the
+  app's own language. VoiceOver has the part's Copy as an action.
+- **Its cost.** One interaction per text and a noted frame per part. The
+  sections are worked out when a menu opens (`MarkdownDocument.outline`,
+  kept with the cached parse), never while laying out or scrolling.
+- **Windows line breaks.** The parser ends a line at `\r\n` as well as at
+  `\n`; before, a `\r` stayed on every line and hid blank lines, rules and
+  closing fences.
 - **Rendering** (`SelectTextRenderer`). Agent text goes through the same
   block parser as the transcript (`MarkdownContent.parseBlocks`); your
   messages through `MarkdownText.runs`, inline Markdown in runs of lines,
@@ -2434,8 +2493,8 @@ sheet shows), and the long-press menus of `MarkdownContent`, `CodeBlockView`,
   to the next block. Links keep their targets and the accent colour; a tap
   closes the sheet, then opens the link with the transcript's own action,
   so a link to a session's media opens it in the app.
-- **Strings.** "Select Text" in the catalog with zh-Hans; Copy and Done
-  were there.
+- **Strings.** "Select Text", "Copy List", "Copy Section" and "Copy Whole
+  Message" in the catalog with zh-Hans; Copy and Done were there.
 - **Tests.** `CodegiOSTests/SelectTextTests.swift`: headings' sizes and
   weights, lists' markers, indents and gaps, links, inline and fenced code,
   bold, italic and strikethrough, each paragraph's direction in a mixed
@@ -2443,7 +2502,16 @@ sheet shows), and the long-press menus of `MarkdownContent`, `CodeBlockView`,
   runs, verbatim code, a diff as text, a link opening only after the sheet
   has closed, and a screenshot of the sheet with a mixed reply and a
   selection across both directions (`select-text-sheet-*.png` with the
-  compose screenshots).
+  compose screenshots). `MarkdownPartsTests.swift`: what each entry copies
+  and when it is offered, for every kind of part and section, in Hebrew and
+  with Windows line breaks, and that the parts cover the source.
+  `CopyPartsMenuTests.swift`: the menu UIKit gets for a press at each height
+  of a row in a `List`, the lifted frames, rows that scroll away and back,
+  the entries in Chinese, no menu while streaming, and pictures of the open
+  menu (`copy-parts-menu-*.png`).
+  `CopyPartsScreenshotTests.swift`: a reply of five drafts in the transcript
+  (`copy-parts-*.png`). `MarkdownLayoutTimingTests.swift` prints the layout
+  and scrolling time of a 60-block reply (`MARKDOWN-LAYOUT`).
 
 ### A reply split by a mid-turn message, after a reconnect (1.3.29)
 
