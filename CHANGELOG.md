@@ -879,6 +879,16 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Fixed
 
+- Pictures and videos a reply names show right after the app opens
+  (2026-12-29). A reply loaded in the background is kept without its
+  session's folder, and until the whole session and the folder list had
+  loaded, on a weak connection for minutes, no media showed at all. The
+  session's own folder is used at once now, files named by their full path
+  need none, and when the server is slow to say whether a file is there its
+  card shows after three seconds.
+- The row under a reply stays on one line (2026-12-29). "Read" broke over two
+  lines and only the first letter of the model's name showed. The name shows
+  when all of it fits, and the token count goes before anything is cut.
 - Code in a reply that also has a quote is shown whole (2026-12-28). The
   quote's bar took some of the height a taller code block needed, so the
   block's last lines were missing, with "…" at the end.

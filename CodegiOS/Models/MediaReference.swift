@@ -143,6 +143,14 @@ struct MediaGroup: Hashable, Sendable {
 struct MediaPathContext: Equatable, Sendable {
     var folderPath: String?
     var homePath: String?
+
+    /// A session's paths: its folder, else the folder its row says it runs in
+    /// (the folder list isn't in yet, or didn't load). With neither, paths
+    /// written out in full still say where they are.
+    static func session(folderPath: String?, workingDir: String?, homePath: String?) -> MediaPathContext {
+        let known = [folderPath, workingDir].compactMap { $0 }.first { $0.hasPrefix("/") }
+        return MediaPathContext(folderPath: known, homePath: homePath)
+    }
 }
 
 // MARK: - Path rules

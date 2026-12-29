@@ -19,7 +19,9 @@ protocol MediaDirectoryListing: Sendable {
 /// ``presentLifetime`` when the file is there and ``missingLifetime`` when it
 /// isn't, so a file the agent makes later is seen once it is there. A server
 /// that can't answer (an older codeg, the network) leaves the cards to find
-/// out for themselves, as before.
+/// out for themselves, as before. A file the message itself names doesn't wait
+/// long for a slow answer either: after ``patience`` its card shows, and goes
+/// again if the file turns out not to be there.
 @MainActor
 @Observable
 final class MediaPresence {
@@ -48,6 +50,9 @@ final class MediaPresence {
     /// The server answered that it has no `stat_paths`: list directories.
     @ObservationIgnored private(set) var statUnsupported = false
     @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let patience: Duration
+    /// Paths whose card shows once ``patience`` runs out.
+    @ObservationIgnored private var named: Set<String> = []
 
     static let presentLifetime: TimeInterval = 10 * 60
     static let missingLifetime: TimeInterval = 30
@@ -57,9 +62,10 @@ final class MediaPresence {
     static let statBatchRoots = 32
 
     init(lister: any MediaDirectoryListing, statter: (any MediaPathStatting)? = nil,
-         now: @escaping () -> Date = Date.init) {
+         patience: Duration = .seconds(3), now: @escaping () -> Date = Date.init) {
         self.lister = lister
         self.statter = statter
+        self.patience = patience
         self.now = now
     }
 
@@ -73,8 +79,15 @@ final class MediaPresence {
 
     /// Check `path` soon, under `roots` (the folders `stat_paths` may look
     /// in). Called while the transcript builds, so the check starts after the
-    /// current update rather than inside it.
-    func enqueue(_ path: String, roots: [String] = []) {
+    /// current update rather than inside it. `named`: the message links or
+    /// names the file, so its card doesn't wait for a slow answer.
+    func enqueue(_ path: String, roots: [String] = [], named isNamed: Bool = false) {
+        if isNamed, entries[path] == nil, named.insert(path).inserted {
+            Task { @MainActor [weak self, patience] in
+                try? await Task.sleep(for: patience)
+                self?.stopWaiting(for: path)
+            }
+        }
         var known = queued[path] ?? rootsByPath[path] ?? []
         for root in roots where !known.contains(root) { known.append(root) }
         queued[path] = known
@@ -84,6 +97,14 @@ final class MediaPresence {
         Task { @MainActor [weak self] in
             await self?.flush()
         }
+    }
+
+    /// The answer for `path` is taking long: show its card meanwhile.
+    private func stopWaiting(for path: String) {
+        named.remove(path)
+        guard entries[path] == nil else { return }
+        entries[path] = (.unverified, now())
+        version &+= 1
     }
 
     /// The roots the session gives `ref`: its folder, the home when the file

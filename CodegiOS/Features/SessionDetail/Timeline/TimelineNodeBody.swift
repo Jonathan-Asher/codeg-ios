@@ -292,19 +292,22 @@ private struct TurnFooter: View {
         }.joined(separator: "\n\n")
     }
 
-    private var metaText: String {
-        var parts: [String] = [RelativeTime.string(from: turn.completedAt ?? turn.timestamp)]
-        if let usage = turn.usage, usage.total > 0 { parts.append(TokenFormat.compact(usage.total)) }
-        if let ms = turn.durationMs, ms > 0 { parts.append(DurationFormat.short(ms)) }
-        return parts.joined(separator: " · ")
+    /// The reply's time, tokens and duration; without the tokens, then the
+    /// time alone, where the row has no room.
+    private var metaTexts: [String] {
+        let time = RelativeTime.string(from: turn.completedAt ?? turn.timestamp)
+        let tokens = turn.usage.flatMap { $0.total > 0 ? TokenFormat.compact($0.total) : nil }
+        let duration = turn.durationMs.flatMap { $0 > 0 ? DurationFormat.short($0) : nil }
+        return [[time, tokens, duration], [time, duration], [time]]
+            .map { $0.compactMap { $0 }.joined(separator: " · ") }
     }
 
     var body: some View {
         let fork = self.fork
         HStack(spacing: 10) {
             if !copyText.isEmpty {
-                CopyButton(text: copyText, label: "Copy")
-                ReadAloudButton(id: turn.id, blocks: turn.blocks)
+                CopyButton(text: copyText, label: "Copy").fixedSize()
+                ReadAloudButton(id: turn.id, blocks: turn.blocks).fixedSize()
             }
             if let fork {
                 ForkReplyButton(availability: fork.availability) {
@@ -312,22 +315,37 @@ private struct TurnFooter: View {
                 } explain: { reason in
                     fork.action.explain(reason)
                 }
+                .fixedSize()
             }
             if let questionID {
                 JumpToQuestionButton(questionID: questionID)
             }
+            // The room goes to the buttons and the stats, then to the model's
+            // name if all of it fits, and the space between takes the rest.
+            // (A spacer of the same rank took it all, and left "c" of the name.)
             Spacer(minLength: 8)
+                .layoutPriority(-2)
             if let model = turn.model, !model.isEmpty {
-                Text(model)
-                    .font(Theme.Typography.codeMeta)
-                    .foregroundStyle(Theme.textTertiary)
-                    .lineLimit(1)
-                    .layoutPriority(-1)
+                ViewThatFits(in: .horizontal) {
+                    Text(model)
+                        .font(Theme.Typography.codeMeta)
+                        .foregroundStyle(Theme.textTertiary)
+                        .lineLimit(1)
+                        .fixedSize()
+                    Color.clear.frame(width: 0, height: 0)
+                }
+                .layoutPriority(-1)
             }
-            Text(metaText)
-                .font(Theme.Typography.metaLabel.monospacedDigit())
-                .foregroundStyle(Theme.textTertiary)
-                .fixedSize()
+            ViewThatFits(in: .horizontal) {
+                ForEach(Array(metaTexts.enumerated()), id: \.offset) { _, text in
+                    Text(text)
+                        .font(Theme.Typography.metaLabel.monospacedDigit())
+                        .foregroundStyle(Theme.textTertiary)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+            }
+            .layoutPriority(1)
         }
         .padding(.top, 2)
         // A long press on the reply's footer: Copy, Select Text (the whole

@@ -284,7 +284,8 @@ enum TranscriptTimeline {
                 // Only a file the reply itself wrote is worth saying is gone.
                 if ref.origin == .written { items.append(MediaItem(ref: ref, isDeleted: true)) }
             case nil:
-                presence.enqueue(ref.path, roots: MediaPresence.roots(for: ref, context: context))
+                presence.enqueue(ref.path, roots: MediaPresence.roots(for: ref, context: context),
+                                 named: ref.origin == .link || ref.origin == .mention)
             }
         }
         return items.isEmpty ? nil : MediaGroup(items: items)

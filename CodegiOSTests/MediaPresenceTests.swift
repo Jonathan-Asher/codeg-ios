@@ -31,6 +31,26 @@ final class FakeDirectoryLister: MediaDirectoryListing, @unchecked Sendable {
     func count(_ directory: String) -> Int { lock.withLock { calls.filter { $0 == directory }.count } }
 }
 
+/// A server that takes its time: every listing waits until ``answer()``.
+actor SlowDirectoryLister: MediaDirectoryListing {
+    private let lister: FakeDirectoryLister
+    private var isOpen = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    init(_ lister: FakeDirectoryLister) { self.lister = lister }
+
+    func listDirectoryWithFiles(path: String) async throws -> [DirectoryItem] {
+        if !isOpen { await withCheckedContinuation { waiting.append($0) } }
+        return try await lister.listDirectoryWithFiles(path: path)
+    }
+
+    func answer() {
+        isOpen = true
+        waiting.forEach { $0.resume() }
+        waiting = []
+    }
+}
+
 /// Answers `stat_paths` from a script, counting the calls and their roots. A
 /// path under none of the roots is `allowed: false`, `outsideRoots`, as codeg
 /// answers it.
@@ -336,6 +356,68 @@ final class MediaPresenceTests: XCTestCase {
         let nodes = TranscriptTimeline.buildPersisted(turns: [message], pending: [], agent: .claudeCode,
                                                       suppressInFlight: false, media: context, presence: presence)
         XCTAssertFalse(nodes.contains { $0.id == "r-2#media" }, "no list of files that are no longer there")
+    }
+
+    // MARK: - Before everything is known
+
+    /// A reply loaded in the background has no folder, and neither the folder
+    /// list nor the home may be in yet: files named by their full path show.
+    func testFilesNamedInFullShowWithoutTheFolderListOrTheHome() async throws {
+        let renders = "/Users/j/Work/media/renders"
+        let lister = FakeDirectoryLister()
+        lister.set(renders, files: ["reel.mp4", "still.png"])
+        let message = try turn("r-3", "assistant", #"""
+        [{"type": "text", "text": "Both files are here:\n\n- `/Users/j/Work/media/renders/reel.mp4`\n- `/Users/j/Work/media/renders/still.png`"}]
+        """#)
+        for context in [MediaPathContext.session(folderPath: nil, workingDir: "/Users/j/Work/shop", homePath: nil),
+                        .session(folderPath: nil, workingDir: nil, homePath: nil)] {
+            let presence = MediaPresence(lister: lister, statter: FakeStatter())
+            func build() -> [TimelineNode] {
+                TranscriptTimeline.buildPersisted(turns: [message], pending: [], agent: .claudeCode,
+                                                  suppressInFlight: false, media: context, presence: presence)
+            }
+            _ = build()
+            await presence.settle()
+            guard let node = build().first(where: { $0.id == "r-3#media" }), case .media(let group) = node.content else {
+                return XCTFail("no media for \(context)")
+            }
+            XCTAssertEqual(group.items.map(\.ref.name), ["reel.mp4", "still.png"])
+        }
+    }
+
+    func testASessionsPathsComeFromItsFolderElseFromWhereItRuns() {
+        XCTAssertEqual(MediaPathContext.session(folderPath: "/a", workingDir: "/b", homePath: "/h"),
+                       MediaPathContext(folderPath: "/a", homePath: "/h"))
+        XCTAssertEqual(MediaPathContext.session(folderPath: nil, workingDir: "/b", homePath: nil).folderPath, "/b")
+        XCTAssertEqual(MediaPathContext.session(folderPath: "", workingDir: "/b", homePath: nil).folderPath, "/b")
+        XCTAssertNil(MediaPathContext.session(folderPath: nil, workingDir: nil, homePath: nil).folderPath)
+    }
+
+    /// While the server is slow to answer, a file the reply names shows after
+    /// a moment, one a tool only printed doesn't, and the answer has the last
+    /// word on both.
+    func testANamedFileDoesNotWaitForASlowAnswer() async throws {
+        let fake = FakeDirectoryLister()
+        fake.set("/tmp/render", files: ["cut.mp4", "printed.png"])
+        let slow = SlowDirectoryLister(fake)
+        let presence = MediaPresence(lister: slow, patience: .milliseconds(40))
+        presence.enqueue("/tmp/render/cut.mp4", named: true)
+        presence.enqueue("/tmp/render/gone.mp4", named: true)
+        presence.enqueue("/tmp/render/printed.png")
+        XCTAssertNil(presence.state(of: "/tmp/render/cut.mp4"), "a quick answer comes first")
+        let before = presence.version
+        for _ in 0..<200 where presence.state(of: "/tmp/render/gone.mp4") == nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(presence.state(of: "/tmp/render/cut.mp4"), .unverified)
+        XCTAssertNil(presence.state(of: "/tmp/render/printed.png"))
+        XCTAssertGreaterThan(presence.version, before, "the transcript is told")
+
+        await slow.answer()
+        await presence.settle()
+        XCTAssertEqual(presence.state(of: "/tmp/render/cut.mp4"), .present(size: 1200))
+        XCTAssertEqual(presence.state(of: "/tmp/render/gone.mp4"), .missing)
+        XCTAssertEqual(presence.state(of: "/tmp/render/printed.png"), .present(size: 1200))
     }
 
     // MARK: - The folded row

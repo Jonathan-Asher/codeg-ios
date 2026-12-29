@@ -187,10 +187,13 @@ final class SessionDetailViewModel {
     private(set) var homePath: String?
 
     /// Where the session's paths point: its folder, and the home for `~/`.
-    /// Nil until the folder is known (a new session without one).
+    /// Nil only for a session that isn't known yet. A copy saved in the
+    /// background has no folder, and the folder list may be slow or fail:
+    /// neither keeps a reply's pictures and videos from showing.
     var mediaPathContext: MediaPathContext? {
-        guard let path = folder?.path, !path.isEmpty else { return nil }
-        return MediaPathContext(folderPath: path, homePath: homePath)
+        guard summary != nil || folder != nil else { return nil }
+        return MediaPathContext.session(folderPath: folder?.path,
+                                        workingDir: summary?.workingDirectory(folderPath: nil), homePath: homePath)
     }
 
     /// The media cards' library (this server) and paths.

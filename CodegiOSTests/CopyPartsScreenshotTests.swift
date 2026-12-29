@@ -14,8 +14,12 @@ final class CopyPartsScreenshotTests: XCTestCase {
         return [
             MessageTurn(id: "ask", role: .user, blocks: [.text("Write each of them a short message.")],
                         timestamp: asked),
+            // With all its footer can hold: the row stays on one line.
             MessageTurn(id: "reply", role: .assistant, blocks: [.text(FiveDrafts.reply)],
-                        timestamp: asked.addingTimeInterval(20)),
+                        timestamp: asked.addingTimeInterval(20),
+                        usage: TurnUsage(inputTokens: 9_800_000, outputTokens: 0, cacheCreationInputTokens: 0,
+                                         cacheReadInputTokens: 0),
+                        durationMs: 3_570_000, model: "glm-5.3"),
         ]
     }
 
