@@ -65,6 +65,10 @@ struct AskMemory: Codable, Equatable, Sendable {
     /// page changes at once instead of after a request.
     var renderAsIsUntil: Date?
 
+    /// "Send answer" does nothing sooner than this after the first tap. It
+    /// comes up where the first option was, so an accidental double tap would
+    /// otherwise send.
+    static let choiceSettles: TimeInterval = 1
     /// A first tap goes back to the question after this long.
     static let choiceHolds: TimeInterval = 2 * 60
     /// "Answered: …" shows this long.
@@ -84,7 +88,10 @@ struct AskMemory: Codable, Equatable, Sendable {
         return items.firstIndex { $0.id == shownID } ?? 0
     }
 
-    mutating func received(_ items: [AskItem], from serverID: UUID, at now: Date) {
+    /// A list the server sent. Questions answered from here are left out: a
+    /// read that began before the answer can end after it.
+    mutating func received(_ all: [AskItem], from serverID: UUID, at now: Date) {
+        let items = all.filter { !answered.contains($0.requestID) }
         list = List(serverID: serverID, items: items, fetchedAt: now)
         failure = nil
         if !items.contains(where: { $0.id == shownID }) { shownID = nil }

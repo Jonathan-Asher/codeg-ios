@@ -93,7 +93,7 @@ struct AskHTTPService: AskService {
         case 401, 403: throw AskFailure.signedOut
         case 404, 405: throw AskFailure.tooOld
         // A tunnel or proxy in front of a server that doesn't answer.
-        case 502, 503, 504: throw AskFailure.unreachable
+        case 502, 503, 504, .some(520..<530): throw AskFailure.unreachable
         default: throw AskFailure.refused
         }
     }

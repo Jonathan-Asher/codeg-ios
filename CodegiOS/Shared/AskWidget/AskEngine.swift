@@ -36,8 +36,9 @@ actor AskEngine {
     /// Read the list (unless a tap just changed the page) and say what to show.
     func timeline() async -> Timeline {
         let loaded = servers()
+        var asIs = false
         if case .servers(let saved) = loaded, let server = saved.current {
-            let asIs = store.update { memory -> Bool in
+            asIs = store.update { memory -> Bool in
                 memory.keepOnly(server.id)
                 return memory.list != nil && (memory.renderAsIsUntil ?? .distantPast) > now()
             }
@@ -45,7 +46,7 @@ actor AskEngine {
         }
         let memory = store.load()
         return Timeline(pages: AskPage.upcoming(memory, servers: loaded, now: now()),
-                        refreshAt: AskPage.nextRefresh(memory, now: now()))
+                        refreshAt: AskPage.nextRefresh(memory, now: now(), asIs: asIs))
     }
 
     /// What the last read said, without a request.
@@ -118,6 +119,11 @@ actor AskEngine {
             back()
             return
         }
+        // The second half of a double tap: the page stays and waits for a real one.
+        guard now().timeIntervalSince(choice.at) >= AskMemory.choiceSettles else {
+            store.update { renderAsIs(&$0) }
+            return
+        }
         guard case .servers(let saved) = servers(), let server = saved.server(serverID),
               let service = service(server) else {
             finish(.notSent(.signedOut), requestID: requestID)
@@ -156,9 +162,10 @@ actor AskEngine {
         switch (failure, stillWaits) {
         case (nil, .some(true)): outcome = .notSent(.refused)
         case (nil, _): outcome = .answered(option.title)
-        // The request broke off: it may have arrived.
-        case (.unreachable, .some(true)): outcome = .notSent(.unreachable)
-        case (.unreachable, _): outcome = .unsure
+        case (.some(let reason), .some(true)): outcome = .notSent(reason)
+        // The request broke off, or something on the way gave an error of its
+        // own: the server may have taken it.
+        case (.unreachable, _), (.refused, _): outcome = .unsure
         case (.some(let reason), _): outcome = .notSent(reason)
         }
         finish(outcome, requestID: requestID, list: after ?? before, serverID: serverID)

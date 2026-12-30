@@ -209,8 +209,10 @@ handing over the servers). It needs nothing new from the server:
 - **Two taps.** The first tap (`ChooseAnswerIntent`) only shows the chosen
   answer in full above "Send answer" and "Back", and runs out after two
   minutes. The second (`SendAnswerIntent`) needs an unlocked phone
-  (`authenticationPolicy = .requiresAuthentication`) and is refused unless it
-  names the question and option of the first.
+  (`authenticationPolicy = .requiresAuthentication`), is refused unless it
+  names the question and option of the first, and does nothing within a second
+  of it: "Send answer" comes up where the first option was, so an accidental
+  double tap would send.
 - **The right question.** The answer carries the question set's id
   (`request_id`), which the server makes anew for every ask. The server says
   OK also for a question that is already closed (the first answer wins), so
@@ -220,7 +222,8 @@ handing over the servers). It needs nothing new from the server:
   connection breaks after the answer went out it says to check in the app. An
   answer given elsewhere in the moment between the first list and the send
   can't be told apart from its own: the other one counts, and the widget says
-  "Answered".
+  "Answered". Only the server knows (`answer_question` drops the outcome of
+  `answer_question_from`); telling it needs a change there.
 - **State.** `AskMemory` (the last list, the shown item, the first tap, the
   last outcome) lives in the extension's own defaults. `AskPage.make` turns
   it into a page, and `AskPage.upcoming` into the timeline's later entries: a

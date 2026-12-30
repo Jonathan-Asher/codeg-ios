@@ -116,16 +116,11 @@ enum AskPage: Equatable, Sendable {
     }
 
     /// When to ask iOS for the next refresh. A question's push refreshes the
-    /// widget sooner.
-    static func nextRefresh(_ memory: AskMemory, now: Date) -> Date {
+    /// widget sooner, but not in the seconds after a tap, whose render reads
+    /// nothing (`asIs`): then it looks again in a minute.
+    static func nextRefresh(_ memory: AskMemory, now: Date, asIs: Bool = false) -> Date {
+        if asIs { return now.addingTimeInterval(60) }
         if memory.failure != nil || memory.list == nil { return now.addingTimeInterval(10 * 60) }
-        // An answer that may not have arrived: look again soon.
-        switch memory.notice?.outcome {
-        case .unsure, .notSent:
-            if let at = memory.notice?.at, now.timeIntervalSince(at) < 60 { return now.addingTimeInterval(2 * 60) }
-        case .answered, .handledElsewhere, .none:
-            break
-        }
         let due = (memory.list?.fetchedAt ?? now).addingTimeInterval(30 * 60)
         return max(due, now.addingTimeInterval(60))
     }

@@ -271,8 +271,10 @@ final class AskWidgetTests: XCTestCase {
 
     // MARK: - Two taps
 
+    /// The first tap, and the moment a person needs for the second.
     private func choose(_ engine: AskEngine, _ requestID: String, _ option: String) async {
         await engine.choose(serverID: server.id, requestID: requestID, optionID: option)
+        clock.advance(1.5)
     }
 
     private func send(_ engine: AskEngine, _ requestID: String, _ option: String) async {
@@ -304,7 +306,7 @@ final class AskWidgetTests: XCTestCase {
         let timeline = await engine.timeline()
         XCTAssertEqual(timeline.pages.count, 3)
         guard case .ask(let later) = timeline.pages[1].page else { return XCTFail() }
-        XCTAssertEqual(timeline.pages[1].date, clock.now.addingTimeInterval(AskMemory.choiceHolds))
+        XCTAssertEqual(timeline.pages[1].date, clock.now.addingTimeInterval(AskMemory.choiceHolds - 1.5))
         XCTAssertNil(later.chosen, "iOS shows the question again without waking the widget")
         // A tap on a page iOS had not replaced yet.
         clock.advance(AskMemory.choiceHolds + 60)
@@ -358,6 +360,63 @@ final class AskWidgetTests: XCTestCase {
         await choose(engine, "a", "Maybe")
         await send(engine, "a", "Maybe")
         XCTAssertEqual(service.sent.count, 0, "no such option")
+    }
+
+    /// "Send answer" comes up where the first option was.
+    func testAnAccidentalDoubleTapSendsNothing() async throws {
+        service.items = [item("a")]
+        let engine = engine()
+        _ = try await ask(engine)
+        await engine.choose(serverID: server.id, requestID: "a", optionID: "No")
+        clock.advance(0.3)
+        await send(engine, "a", "No")
+        XCTAssertEqual(service.sent.count, 0)
+        XCTAssertEqual(service.lists, 1)
+        let shown = try await ask(engine)
+        XCTAssertEqual(shown.chosen?.id, "No", "the second tap is still asked for")
+        clock.advance(0.9)
+        await send(engine, "a", "No")
+        XCTAssertEqual(service.sent.map(\.option), ["No"])
+    }
+
+    /// A push's refresh that asked for the list before the answer, and got it
+    /// after.
+    func testAnOldListDoesNotBringAnAnsweredQuestionBack() async throws {
+        service.items = [item("a"), item("b")]
+        let old = service.items
+        let engine = engine()
+        _ = try await ask(engine)
+        await choose(engine, "a", "No")
+        await send(engine, "a", "No")
+        clock.advance(10)
+        service.items = old
+        let shown = try await ask(engine)
+        XCTAssertEqual(shown.item.requestID, "b")
+        XCTAssertEqual(shown.total, 1)
+    }
+
+    /// iOS may fold a push's refresh into the render after a tap, which reads
+    /// nothing.
+    func testItLooksAgainSoonAfterATap() async throws {
+        service.items = [item("a"), item("b")]
+        let engine = engine()
+        _ = try await ask(engine)
+        await engine.show(itemID: "question:b")
+        let timeline = await engine.timeline()
+        XCTAssertEqual(service.lists, 1)
+        XCTAssertEqual(timeline.refreshAt, clock.now.addingTimeInterval(60))
+    }
+
+    func testAnErrorAfterTheServerTookItIsNotCalledUnsent() async throws {
+        service.items = [item("a"), item("b")]
+        let engine = engine()
+        _ = try await ask(engine)
+        await choose(engine, "a", "No")
+        service.afterAnswer = { throw AskFailure.refused }
+        await send(engine, "a", "No")
+        let shown = try await ask(engine)
+        XCTAssertEqual(shown.notice, .unsure)
+        XCTAssertEqual(shown.item.requestID, "b")
     }
 
     func testTappingTwiceSendsOnce() async throws {
@@ -449,7 +508,7 @@ final class AskWidgetTests: XCTestCase {
         XCTAssertEqual(shown.notice, .unsure)
         XCTAssertEqual(shown.item.requestID, "b")
         let timeline = await engine.timeline()
-        XCTAssertEqual(timeline.refreshAt, clock.now.addingTimeInterval(120), "it looks again soon")
+        XCTAssertEqual(timeline.refreshAt, clock.now.addingTimeInterval(60), "it looks again soon")
     }
 
     func testAnAcceptedAnswerCountsWhenTheNextListFails() async throws {
