@@ -36,6 +36,10 @@ enum AskPage: Equatable, Sendable {
         var checkedAt: Date
         var isOld: Bool
         var notice: AskMemory.Outcome?
+        /// The state of the work, when the server has it.
+        var status: AskStatus?
+        /// How old that is, once it is old.
+        var statusHours: Int?
     }
 
     enum Problem: Equatable, Sendable {
@@ -77,7 +81,15 @@ enum AskPage: Equatable, Sendable {
         let shownName = servers.servers.count > 1 ? name : nil
 
         guard let index = memory.shownIndex(in: items) else {
-            return .nothing(Nothing(serverName: shownName, checkedAt: list.fetchedAt, isOld: isOld, notice: notice))
+            var nothing = Nothing(serverName: shownName, checkedAt: list.fetchedAt, isOld: isOld, notice: notice)
+            // What became of the last answer has the page to itself, and so
+            // has a list too old to say that nothing waits.
+            if notice == nil, !isOld, let status = memory.status, status.serverID == server.id {
+                nothing.status = status.value
+                let age = now.timeIntervalSince(status.value.asOf)
+                if age >= AskStatus.isOldAfter { nothing.statusHours = Int(age / 3600) }
+            }
+            return .nothing(nothing)
         }
         let item = items[index]
         var chosen: AskOption?
@@ -105,6 +117,7 @@ enum AskPage: Equatable, Sendable {
             memory.choice?.at.addingTimeInterval(AskMemory.choiceHolds),
             memory.notice?.at.addingTimeInterval(AskMemory.noticeHolds),
             memory.list?.fetchedAt.addingTimeInterval(AskMemory.listIsOld),
+            memory.status?.value.asOf.addingTimeInterval(AskStatus.isOldAfter),
         ].compactMap { $0 }.filter { $0 > now }
         moments.sort()
         var pages = [(date: now, page: make(memory, servers: servers, now: now))]

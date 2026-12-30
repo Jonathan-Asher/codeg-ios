@@ -12,6 +12,13 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Added
 
+- The "Waiting for you" widget shows the state of your work while nothing
+  waits (2026-12-31): how much is moving, stalled and went live today, with the
+  last seven days as bars on the medium size and the work by subject on the
+  large one. The numbers come from a program you name on your codeg server
+  (from fork.298 on); without one the widget says "Nothing needs you" as
+  before. A question always comes first.
+
 - A large size of the "Waiting for you" widget (2026-12-31). It has room for
   questions with three answers, which the medium size can only open in the
   app, and for a longer question. The answers stand under each other, each

@@ -38,6 +38,16 @@ final class AskWidgetTests: XCTestCase {
         var onAnswer: (() throws -> Void)?
         /// Runs after it took effect.
         var afterAnswer: (() throws -> Void)?
+        /// The work status, or why there is none.
+        var status: Result<AskStatusAnswer, AskFailure> = .failure(.tooOld)
+        var statusReads = 0
+
+        func workStatus() async throws -> AskStatusAnswer {
+            try lock.withLock {
+                statusReads += 1
+                return try status.get()
+            }
+        }
 
         func waiting() async throws -> [AskItem] {
             try lock.withLock {
@@ -273,6 +283,120 @@ final class AskWidgetTests: XCTestCase {
         await engine.refresh()
         let again = try await ask(engine)
         XCTAssertNil(again.warning)
+    }
+
+    // MARK: - The state of the work
+
+    private func work(_ asOf: Date, moving: Int = 3) -> AskStatus {
+        AskStatus(asOf: asOf, moving: moving, stalled: 5, liveToday: 2,
+                  livePerDay: [.init(date: "2026-12-29", count: 7), .init(date: "2026-12-30", count: 2)],
+                  subjects: [.init(name: "Beds", moving: moving, stalled: 5, liveToday: 2)])
+    }
+
+    private func nothing(_ engine: AskEngine) async throws -> AskPage.Nothing {
+        let page = try await current(engine)
+        guard case .nothing(let nothing) = page else { throw NoQuestion(page: page) }
+        return nothing
+    }
+
+    func testTheWorkStatusShowsOnlyWhileNothingWaits() async throws {
+        service.status = .success(AskStatusAnswer(configured: true, status: work(clock.now)))
+        service.items = [item("a")]
+        let engine = engine()
+        _ = try await ask(engine)
+        XCTAssertEqual(service.statusReads, 0, "a question doesn't wait for it")
+
+        service.items = []
+        clock.advance(10)
+        let calm = try await nothing(engine)
+        XCTAssertEqual(calm.status?.moving, 3)
+        XCTAssertNil(calm.statusHours)
+
+        service.items = [item("b")]
+        clock.advance(10)
+        let asked = try await ask(engine)
+        XCTAssertEqual(asked.item.requestID, "b")
+        XCTAssertEqual(service.statusReads, 1)
+    }
+
+    func testAStatusThatCannotBeReadStaysAndSaysItsAge() async throws {
+        let written = clock.now
+        service.status = .success(AskStatusAnswer(configured: true, status: work(written)))
+        let engine = engine()
+        let timeline = await engine.timeline()
+        XCTAssertTrue(timeline.pages.contains { $0.date == written.addingTimeInterval(AskMemory.listIsOld) })
+
+        clock.advance(5.5 * 3600)
+        for answer in [Result<AskStatusAnswer, AskFailure>.failure(.unreachable), .failure(.refused),
+                       .success(AskStatusAnswer(configured: true, status: nil))] {
+            service.status = answer
+            let old = try await nothing(engine)
+            XCTAssertEqual(old.status?.moving, 3)
+            XCTAssertEqual(old.statusHours, 5)
+        }
+        // The program was taken away, or the server is an older one.
+        service.status = .success(AskStatusAnswer(configured: false, status: nil))
+        let without = try await nothing(engine)
+        XCTAssertNil(without.status)
+    }
+
+    func testTheLastAnswerHasThePageToItselfFirst() async throws {
+        service.status = .success(AskStatusAnswer(configured: true, status: work(clock.now)))
+        service.items = [item("a")]
+        let engine = engine()
+        _ = try await ask(engine)
+        await engine.choose(serverID: server.id, requestID: "a", optionID: "No")
+        clock.advance(2)
+        await engine.send(serverID: server.id, requestID: "a", optionID: "No")
+        clock.advance(5)
+        let after = try await nothing(engine)
+        XCTAssertEqual(after.notice, .answered("No"))
+        XCTAssertNil(after.status)
+        clock.advance(AskMemory.noticeHolds)
+        let later = try await nothing(engine)
+        XCTAssertEqual(later.status?.moving, 3)
+    }
+
+    func testAnotherServersStatusIsNotShown() async throws {
+        service.status = .success(AskStatusAnswer(configured: true, status: work(clock.now)))
+        let engine = engine()
+        let first = try await nothing(engine)
+        XCTAssertNotNil(first.status)
+        service.status = .failure(.unreachable)
+        box.loaded = .servers(AskServers(servers: [server, other], selectedID: other.id))
+        let second = try await nothing(engine)
+        XCTAssertNil(second.status)
+    }
+
+    func testTheRowsAddUpAndTheBusiestComeFirst() throws {
+        let subjects = (1...11).map {
+            AskStatus.Subject(name: "S\($0)", moving: $0 % 4, stalled: $0, liveToday: $0 % 3)
+        } + [AskStatus.Subject(name: "Idle", moving: 0, stalled: 0, liveToday: 0)]
+        let status = AskStatus(asOf: clock.now, moving: 0, stalled: 0, liveToday: 0, livePerDay: [], subjects: subjects)
+        let rows = status.rows(others: "Others")
+        XCTAssertEqual(rows.count, AskStatus.maxRows)
+        XCTAssertEqual(rows.last?.name, "Others")
+        XCTAssertEqual(rows.first?.name, "S11", "3 moving and 2 live")
+        for key in [\AskStatus.Subject.moving, \.stalled, \.liveToday] {
+            XCTAssertEqual(rows.reduce(0) { $0 + $1[keyPath: key] }, subjects.reduce(0) { $0 + $1[keyPath: key] })
+        }
+        let few = AskStatus(asOf: clock.now, moving: 0, stalled: 0, liveToday: 0, livePerDay: [],
+                            subjects: Array(subjects.prefix(8)))
+        XCTAssertFalse(few.rows(others: "Others").contains { $0.name == "Others" })
+    }
+
+    func testReadsTheServersAnswer() throws {
+        let json = """
+        {"configured": true, "status": {"asOf": "2026-12-30T23:31:29+02:00", "moving": 19, "stalled": 46, "liveToday": 24,
+         "liveWeek": 111, "livePerDay": [{"date": "2026-12-30", "count": 24}],
+         "subjects": [{"name": "Beds", "moving": 7, "stalled": 9, "liveToday": 7, "liveWeek": 30}]}}
+        """
+        let answer = try CodegJSON.decoder.decode(AskStatusAnswer.self, from: Data(json.utf8))
+        XCTAssertEqual(answer.status?.liveToday, 24)
+        XCTAssertEqual(answer.status?.subjects.first?.open, 16)
+        XCTAssertEqual(answer.status?.asOf, ISO8601.parse("2026-12-30T21:31:29Z"))
+        let none = try CodegJSON.decoder.decode(AskStatusAnswer.self, from: Data(#"{"configured":false,"status":null}"#.utf8))
+        XCTAssertNil(none.status)
     }
 
     func testAnOldListSaysSoOnTime() async throws {

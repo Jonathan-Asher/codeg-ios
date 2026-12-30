@@ -58,10 +58,32 @@ actor AskEngine {
         do {
             guard let service = service(server) else { throw AskFailure.signedOut }
             let items = try await service.waiting()
-            store.update { $0.received(items, from: server.id, at: now()) }
+            let waits = store.update { memory -> Bool in
+                memory.received(items, from: server.id, at: now())
+                return !memory.items(of: server.id).isEmpty
+            }
+            // A question comes first: only without one is there time for this.
+            if !waits { await readStatus(server, service) }
         } catch {
             store.update { $0.failure = AskMemory.Reason(error) }
         }
+    }
+
+    /// The work status. One that can't be read leaves the last one, which says
+    /// how old it is.
+    private func readStatus(_ server: ServerProfile, _ service: AskService) async {
+        do {
+            let answer = try await service.workStatus()
+            store.update { memory in
+                if let status = answer.status {
+                    memory.status = AskMemory.Status(serverID: server.id, value: status)
+                } else if !answer.configured {
+                    memory.status = nil
+                }
+            }
+        } catch AskFailure.tooOld {
+            store.update { $0.status = nil }
+        } catch {}
     }
 
     // MARK: - Buttons

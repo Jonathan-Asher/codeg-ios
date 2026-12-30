@@ -34,7 +34,11 @@ struct AskWidgetView: View {
                     AskQuestionView(ask: ask)
                 }
             case .nothing(let nothing):
-                AskNothingView(nothing: nothing)
+                if let status = nothing.status {
+                    AskStatusView(status: status, nothing: nothing)
+                } else {
+                    AskNothingView(nothing: nothing)
+                }
             case .problem(let problem):
                 AskProblemView(problem: problem)
             }
@@ -67,6 +71,9 @@ enum AskColor {
     static func text(_ scheme: ColorScheme) -> Color { hex(scheme == .dark ? 0xF2F3F5 : 0x14161A) }
     static func secondText(_ scheme: ColorScheme) -> Color { hex(scheme == .dark ? 0xA0A6B1 : 0x646A75) }
     static func good(_ scheme: ColorScheme) -> Color { hex(scheme == .dark ? 0x45CC72 : 0x0A7A2A) }
+    static func moving(_ scheme: ColorScheme) -> Color { hex(scheme == .dark ? 0x519CED : 0x2370CD) }
+    static func stalled(_ scheme: ColorScheme) -> Color { hex(scheme == .dark ? 0x2C4F7C : 0x9DC8F7) }
+    static func hairline(_ scheme: ColorScheme) -> Color { hex(scheme == .dark ? 0x2B2F38 : 0xE4E7EC) }
     static func askGround(_ scheme: ColorScheme) -> Color { hex(scheme == .dark ? 0x103A72 : 0x1757AC) }
     static func askSecondText(_ scheme: ColorScheme) -> Color { hex(scheme == .dark ? 0xB9D3F3 : 0xCFE2F9) }
     /// On the white button.

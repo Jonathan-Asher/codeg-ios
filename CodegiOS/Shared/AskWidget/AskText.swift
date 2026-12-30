@@ -80,6 +80,29 @@ enum AskText {
     static var tryAgain: String { String(localized: "Try again", bundle: .codegApp) }
     static var nothing: String { String(localized: "Nothing needs you", bundle: .codegApp) }
 
+    static var moving: String { String(localized: "Moving", bundle: .codegApp) }
+    static var stalled: String { String(localized: "Stalled", bundle: .codegApp) }
+    static var liveToday: String { String(localized: "Live today", bundle: .codegApp) }
+    static var others: String { String(localized: "Others", bundle: .codegApp) }
+
+    /// "As of 5 hr ago".
+    static func asOf(hours: Int) -> String {
+        let age = Duration.seconds(hours * 3600)
+            .formatted(.units(allowed: [.days, .hours], width: .abbreviated, maximumUnitCount: 1))
+        return String(localized: "As of \(age) ago", bundle: .codegApp)
+    }
+
+    /// Spoken for the bars.
+    static func liveDays(_ counts: [Int]) -> String {
+        let list = counts.map { $0.formatted() }.joined(separator: ", ")
+        return String(localized: "Went live in the last days: \(list)", bundle: .codegApp)
+    }
+
+    /// Spoken for a row.
+    static func subject(_ row: AskStatus.Subject) -> String {
+        "\(row.name). \(moving): \(row.moving). \(stalled): \(row.stalled). \(liveToday): \(row.liveToday)."
+    }
+
     static func answerLabel(_ option: AskOption) -> String {
         option.recommended
             ? String(localized: "Answer \(option.title), recommended", bundle: .codegApp)

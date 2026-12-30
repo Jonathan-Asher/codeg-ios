@@ -11,6 +11,12 @@ struct AskMemory: Codable, Equatable, Sendable {
         var fetchedAt: Date
     }
 
+    /// The last work status a server sent.
+    struct Status: Codable, Equatable, Sendable {
+        var serverID: UUID
+        var value: AskStatus
+    }
+
     /// The first tap: this option of this question, not sent yet.
     struct Choice: Codable, Equatable, Sendable {
         var serverID: UUID
@@ -51,6 +57,8 @@ struct AskMemory: Codable, Equatable, Sendable {
     }
 
     var list: List?
+    /// Shown while nothing waits.
+    var status: Status?
     /// The item to show, when it isn't the oldest: the arrow, or the one after
     /// an answered one.
     var shownID: String?
@@ -100,6 +108,7 @@ struct AskMemory: Codable, Equatable, Sendable {
 
     /// Forget what belongs to a server that isn't the current one.
     mutating func keepOnly(_ serverID: UUID) {
+        if status?.serverID != serverID { status = nil }
         guard list != nil, list?.serverID != serverID else { return }
         list = nil
         shownID = nil

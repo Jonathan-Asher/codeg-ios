@@ -237,6 +237,14 @@ handing over the servers). It needs nothing new from the server:
   the descriptions' lines (the second tap shows them), and only then is cut.
   Both sizes share one state: with both on the Home Screen they show the same
   question.
+- **The work status** (1.4.22, `AskStatus`, `AskStatusView`) is what the
+  widget shows while nothing waits, if the server has it: `get_work_status`
+  (codeg fork.298) returns numbers a program of the user's wrote, named with
+  `set_work_status_source`. It is asked only after a list with nothing in it,
+  so a question never waits for it. A status that can't be read leaves the last
+  one, which says its age after three hours; the note about the last answer
+  and a list that is too old have the page to themselves. The rows add up to
+  the numbers on top: what has no row of its own is in "Others".
 - **Two taps.** The first tap (`ChooseAnswerIntent`) only shows the chosen
   answer in full above "Send answer" and "Back", and runs out after two
   minutes. The second (`SendAnswerIntent`) needs an unlocked phone

@@ -72,6 +72,42 @@ final class AskWidgetScreenshotTests: XCTestCase {
         ("להשקות מחר (Recommended)", "לפני שמונה, חצי שעה"), ("לחכות לסוף הגשם", "נבדוק שוב ביום ראשון"),
     ], minutes: 12)
 
+    private static func work(_ subjects: [(String, Int, Int, Int)], days: [Int], hours: Int? = nil,
+                             server: String? = nil) -> AskPage {
+        let rows = subjects.map { AskStatus.Subject(name: $0.0, moving: $0.1, stalled: $0.2, liveToday: $0.3) }
+        let status = AskStatus(
+            asOf: Date(timeIntervalSinceNow: -Double(hours ?? 0) * 3600), moving: rows.reduce(0) { $0 + $1.moving },
+            stalled: rows.reduce(0) { $0 + $1.stalled }, liveToday: rows.reduce(0) { $0 + $1.liveToday },
+            livePerDay: days.enumerated().map { .init(date: "2026-12-\(24 + $0.offset)", count: $0.element) }, subjects: rows)
+        return .nothing(.init(serverName: server, checkedAt: Date(), isOld: false, notice: nil, status: status, statusHours: hours))
+    }
+
+    private static let busy: [(String, Int, Int, Int)] = [
+        ("Vegetables", 7, 9, 7), ("Watering and irrigation pipes", 4, 11, 2), ("Roses", 3, 5, 3), ("Fences", 3, 1, 3),
+        ("Compost", 1, 3, 4), ("Greenhouse", 0, 6, 4), ("Paths", 0, 4, 1), ("Bees", 0, 3, 0), ("Tools", 1, 2, 0), ("Seeds", 0, 2, 0),
+    ]
+    private static let statusPages = [
+        work(busy, days: [22, 20, 3, 13, 2, 27, 24]), work(busy, days: [22, 20, 3, 13, 2, 27, 24], hours: 5, server: "Studio"),
+        work([("גינת ירק", 2, 1, 1), ("ורדים", 0, 3, 0)], days: [0, 1, 0, 2, 0, 0, 1]),
+        work([], days: [0, 0, 0, 0, 0, 0, 0]),
+    ]
+
+    func testTheWorkStatus() throws {
+        for style in Shot.styles {
+            try Shot.capture("ask-widget-status", style, in: Shot.composeDirectory, settle: 0.4) {
+                sheet(Self.statusPages, .fullColor)
+            }
+            for (name, pages) in [("status", Self.statusPages[..<2]), ("status-few", Self.statusPages[2...])] {
+                try Shot.capture("ask-widget-large-\(name)", style, in: Shot.composeDirectory, settle: 0.4) {
+                    sheet(Array(pages), .fullColor, height: 358)
+                }
+            }
+        }
+        try Shot.capture("ask-widget-tinted-status", .dark, in: Shot.composeDirectory, settle: 0.4) {
+            sheet([Self.statusPages[0], Self.statusPages[1]], .accented, height: 358)
+        }
+    }
+
     /// Pages of the large size, two to a sheet.
     private static var largeSheets: [(name: String, pages: [AskPage])] {
         let now = Date()

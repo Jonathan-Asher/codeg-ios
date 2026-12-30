@@ -1,6 +1,6 @@
 import Foundation
 
-/// The two calls the widget makes.
+/// The calls the widget makes.
 protocol AskService: Sendable {
     /// `list_pending_items`, oldest first.
     func waiting() async throws -> [AskItem]
@@ -8,6 +8,8 @@ protocol AskService: Sendable {
     /// the same when the question was already closed, so the caller looks at
     /// the list before and after.
     func answer(_ item: AskItem, with option: AskOption) async throws
+    /// `get_work_status`. A server that predates it throws ``AskFailure/tooOld``.
+    func workStatus() async throws -> AskStatusAnswer
 }
 
 /// Why a call failed, as far as the widget tells it apart.
@@ -60,6 +62,14 @@ struct AskHTTPService: AskService {
         return snapshot.items.map(AskItem.init)
     }
 
+    func workStatus() async throws -> AskStatusAnswer {
+        let data = try await post("get_work_status", body: Data("{}".utf8))
+        guard let answer = try? CodegJSON.decoder.decode(AskStatusAnswer.self, from: data) else {
+            throw AskFailure.refused
+        }
+        return answer
+    }
+
     private struct AnswerBody: Encodable {
         let connectionId: String
         let questionId: String
@@ -91,7 +101,8 @@ struct AskHTTPService: AskService {
         switch (response as? HTTPURLResponse)?.statusCode {
         case .some(200..<300): return data
         case 401, 403: throw AskFailure.signedOut
-        case 404, 405: throw AskFailure.tooOld
+        // 501 is codeg's own answer to a call it doesn't know.
+        case 404, 405, 501: throw AskFailure.tooOld
         // A tunnel or proxy in front of a server that doesn't answer.
         case 502, 503, 504, .some(520..<530): throw AskFailure.unreachable
         default: throw AskFailure.refused
