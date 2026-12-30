@@ -453,7 +453,13 @@ struct SessionDetailView: View {
         Group {
             switch model.phase {
             case .loading:
+                // What waits is known before the transcript is in, and can be
+                // answered (`showWhatWaits`).
                 LoadingView(label: "Loading session…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        VStack(spacing: 0) { waitingCards }
+                    }
             case .failed(let message):
                 InlineErrorView(message: message) {
                     Task { await model.load() }
@@ -636,6 +642,35 @@ struct SessionDetailView: View {
         }
     }
 
+    /// The request the agent waits on: a permission, a question or a plan.
+    @ViewBuilder
+    private var waitingCards: some View {
+        if let pending = model.pendingPermission {
+            PermissionRequestCard(pending: pending, modeNote: model.permissionModeNote) { optionId in
+                await model.respondPermission(optionId: optionId)
+            }
+            .id(pending.requestId)
+            .transition(.opacity)
+            .zIndex(2)
+        }
+        if let question = model.pendingQuestion {
+            AskQuestionCard(pending: question) { answer in
+                await model.answerQuestion(answer)
+            }
+            .id(question.questionId)
+            .transition(.opacity)
+            .zIndex(2)
+        }
+        if let approval = model.pendingPlanApproval {
+            PlanApprovalCard(pending: approval) { decision, feedback in
+                await model.answerPlanApproval(decision: decision, feedback: feedback)
+            }
+            .id(approval.approvalId)
+            .transition(.opacity)
+            .zIndex(2)
+        }
+    }
+
     private var composeArea: some View {
         // The "jump to latest" affordance sits in the compose-bar inset — not
         // as a `List` overlay — so it is reliably above the bar and tappable
@@ -648,30 +683,7 @@ struct SessionDetailView: View {
             // Fade only (no geometry transition) so the buttons' hit regions
             // aren't offset mid-animation. `.id` resets per-card state when a
             // fresh request replaces a showing one.
-            if let pending = model.pendingPermission {
-                PermissionRequestCard(pending: pending, modeNote: model.permissionModeNote) { optionId in
-                    await model.respondPermission(optionId: optionId)
-                }
-                .id(pending.requestId)
-                .transition(.opacity)
-                .zIndex(2)
-            }
-            if let question = model.pendingQuestion {
-                AskQuestionCard(pending: question) { answer in
-                    await model.answerQuestion(answer)
-                }
-                .id(question.questionId)
-                .transition(.opacity)
-                .zIndex(2)
-            }
-            if let approval = model.pendingPlanApproval {
-                PlanApprovalCard(pending: approval) { decision, feedback in
-                    await model.answerPlanApproval(decision: decision, feedback: feedback)
-                }
-                .id(approval.approvalId)
-                .transition(.opacity)
-                .zIndex(2)
-            }
+            waitingCards
             if !model.stripNotes.isEmpty {
                 InsertedNotesView(notes: model.stripNotes)
                     .padding(.horizontal, ComposeBar.sideMargin(focused: composeFocused))

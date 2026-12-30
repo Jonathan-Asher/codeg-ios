@@ -160,6 +160,20 @@ struct ConnectionIdBody: Encodable, Sendable {
     let connectionId: String
 }
 
+/// Bodies for `acp_get_session_snapshot(_by_conversation)`. `omitLive` leaves
+/// the running reply and its tool calls out, nearly all of a long turn's bytes
+/// (up to 2 MB after the server shrank them, which took a phone on a slow line
+/// most of a minute); everything else is there. An older server ignores it.
+struct ConnectionSnapshotBody: Encodable, Sendable {
+    let connectionId: String
+    var omitLive = true
+}
+
+struct ConversationSnapshotBody: Encodable, Sendable {
+    let conversationId: Int
+    var omitLive = true
+}
+
 /// Body for `acp_respond_permission` — resolves a `permission_request` (and
 /// ExitPlanMode) by selecting one of the offered options. `optionId` is the
 /// chosen `PermissionOption.optionId`; a `reject*`-kind option denies.

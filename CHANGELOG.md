@@ -892,6 +892,14 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Fixed
 
+- A request shows right away when you open its session (2026-12-30). After a
+  tap on a "needs your permission" notification the card could take minutes on
+  a slow connection: it came last, after the transcript and everything the
+  running turn had done so far. It is now asked for first, on its own (30 to
+  50 KB in the longest sessions instead of about 1 MB), and can be answered
+  while the session still loads. Questions and plans too. The app's other checks on a running session no longer
+  download its whole reply either.
+
 - Pictures and videos a reply names show right after the app opens
   (2026-12-29). A reply loaded in the background is kept without its
   session's folder, and until the whole session and the folder list had

@@ -395,8 +395,16 @@ struct CodegClient: Sendable {
     /// by-connection variant below instead.
     func sessionSnapshot(conversationId: Int) async throws -> SessionSnapshot? {
         let data = try await send("acp_get_session_snapshot_by_conversation",
-                                  body: ConversationIdBody(conversationId: conversationId))
+                                  body: ConversationSnapshotBody(conversationId: conversationId))
         return try Self.decodeSnapshot(data)
+    }
+
+    /// What a session waits for (a permission, a question, a plan), with the
+    /// connection that asks, or nil when no agent runs for it: tens of
+    /// kilobytes however long the turn is, and only the session's id needed.
+    func waitingSnapshot(conversationId: Int) async throws -> LiveSessionSnapshot? {
+        try await liveSnapshot("acp_get_session_snapshot_by_conversation",
+                               ConversationSnapshotBody(conversationId: conversationId))
     }
 
     /// The AUTHORITATIVE live session state for a specific connection id, or nil if
@@ -405,18 +413,20 @@ struct CodegClient: Sendable {
     /// window where the connection isn't bound to a conversation yet.
     func connectionSnapshot(connectionId: String) async throws -> SessionSnapshot? {
         let data = try await send("acp_get_session_snapshot",
-                                  body: ConnectionIdBody(connectionId: connectionId))
+                                  body: ConnectionSnapshotBody(connectionId: connectionId))
         return try Self.decodeSnapshot(data)
     }
 
-    /// The full live snapshot of one connection (`acp_get_session_snapshot`), or
-    /// nil when the connection is gone: whether a turn runs, the id of its
-    /// prompt and the messages delivered into it. Confirms a prompt or a
-    /// message into the turn whose response never arrived.
+    /// The live snapshot of one connection (`acp_get_session_snapshot`) without
+    /// its running reply, or nil when the connection is gone: whether a turn
+    /// runs, the id of its prompt and the messages delivered into it. Confirms
+    /// a prompt or a message into the turn whose response never arrived.
     func liveSessionSnapshot(connectionId: String) async throws -> LiveSessionSnapshot? {
-        let data = try await send("acp_get_session_snapshot",
-                                  body: ConnectionIdBody(connectionId: connectionId),
-                                  session: Self.readSession)
+        try await liveSnapshot("acp_get_session_snapshot", ConnectionSnapshotBody(connectionId: connectionId))
+    }
+
+    private func liveSnapshot<Body: Encodable>(_ path: String, _ body: Body) async throws -> LiveSessionSnapshot? {
+        let data = try await send(path, body: body, session: Self.readSession)
         if Self.isJSONNull(data) { return nil }
         do { return try CodegJSON.decoder.decode(LiveSessionSnapshot.self, from: data) }
         catch { throw APIError.decoding(String(describing: error)) }

@@ -673,7 +673,7 @@ final class DraftPresetsTests: XCTestCase {
         options.prepare(agentType: .codex, workingDir: nil)
         let loaded = await eventually { options.phase == .loaded }
         XCTAssertTrue(loaded)
-        XCTAssertEqual(server.calls("acp_get_session_snapshot_by_conversation").count, 1, "read from its session")
+        XCTAssertFalse(server.calls("acp_get_session_snapshot_by_conversation").isEmpty, "read from its session")
 
         options.selectConfig(optionId: "model", valueId: "small")
         let applied = await eventually { self.server.calls("acp_set_config_option").count == 1 }

@@ -191,6 +191,29 @@ min, 30 min, 2 h and then every 4 h until the item is answered (codeg
   matter; a server without the endpoint is not asked again until the app
   restarts.
 
+### What waits comes first (1.4.19)
+
+A tap on "needs your permission" opened the session, and the request showed
+last: after what changed in the transcript, the folder list, a look for the
+connection, a new socket and the running turn's whole snapshot, one after the
+other. In a session with a long turn on a slow line that took minutes.
+
+- `SessionDetailViewModel.showWhatWaits` asks for it as the screen opens, next
+  to all that: `acp_get_session_snapshot_by_conversation` with `omitLive`,
+  which needs only the session's id. Measured on two sessions with day-long
+  turns: 28 and 51 KB on the line, against 0.75 and 1 MB for the attach.
+  The card shows as soon as it is in, over "Loading session…" too, and can be
+  answered at once (on the connection the snapshot names). The same when the
+  app comes back to an open session.
+- The attach has the last word: its snapshot replaces the early card or takes
+  it away. Until then the card is checked every 10 s, so one answered on the
+  desktop goes. A request answered here doesn't come back with a snapshot made
+  before the answer.
+- Every other snapshot the app reads over HTTP (the options sheet, the checks
+  after a change of mode, whether a message arrived, waiting for an agent to
+  start) leaves the running reply out as well; none needs it, and each was up
+  to 2 MB in a long turn.
+
 ### Home Screen widget (1.4.19)
 
 "Waiting for you" as a medium Home Screen widget: one waiting item at a time,

@@ -989,6 +989,7 @@ final class SessionDetailViewModel {
         switch mode {
         case .existing(let id):
             restoreOutbox(conversationID: id)
+            showWhatWaits(id)
             // The cached transcript first, drawn at once; then only what
             // changed since it was saved.
             if turns.isEmpty, turnsOffset == 0, let cache = transcriptCache,
@@ -1161,6 +1162,7 @@ final class SessionDetailViewModel {
         // opens a fresh socket); discarding the live state here would cancel it
         // and strand the message.
         if sendsInProgress > 0, !isTurnActive { return }
+        showWhatWaits(id)
         if isInFlight, isTurnActive, let live = liveTurn {
             resumeStreamAfterForeground()
             // The turn may have ended while the app was away: what changed
@@ -3006,10 +3008,19 @@ final class SessionDetailViewModel {
 
     private func restorePending(from snap: LiveSessionSnapshot) {
         if let p = snap.pendingPermission {
-            pendingPermission = PendingPermission(requestId: p.requestId, toolCall: p.toolCall, options: p.options)
+            if !answeredHere.contains(p.requestId) {
+                pendingPermission = PendingPermission(requestId: p.requestId, toolCall: p.toolCall, options: p.options)
+            }
+        } else if earlyConnection != nil {
+            // Shown ahead of the attach (`showWhatWaits`), and gone since.
+            pendingPermission = nil
         }
         if let q = snap.pendingQuestion {
-            pendingQuestion = PendingQuestion(questionId: q.questionId, questions: q.questions)
+            if !answeredHere.contains(q.questionId) {
+                pendingQuestion = PendingQuestion(questionId: q.questionId, questions: q.questions)
+            }
+        } else if earlyConnection != nil {
+            pendingQuestion = nil
         }
         // Set OR clear: the attach snapshot is the connection's authoritative
         // pending state, so an approval that another client resolved while we were
@@ -3017,7 +3028,7 @@ final class SessionDetailViewModel {
         // (answering it would post a decision for an approval that no longer
         // exists). The permission/question restores above deliberately keep their
         // existing set-only behavior — changing those is out of scope here.
-        if let p = snap.pendingPlanApproval {
+        if let p = snap.pendingPlanApproval, !answeredHere.contains(p.approvalId) {
             pendingPlanApproval = PendingPlanApproval(
                 approvalId: p.approvalId, toolCallId: p.toolCallId, planMarkdown: p.planMarkdown)
         } else {
@@ -3242,6 +3253,11 @@ final class SessionDetailViewModel {
 
     /// Adopt the connection-level signals an attach snapshot carries.
     private func applyLiveSignals(from snap: LiveSessionSnapshot) {
+        attachSnapshots += 1
+        if earlyConnection != nil {
+            restorePending(from: snap)
+            earlyConnection = nil
+        }
         agentOptions.applyLiveSnapshot(modes: snap.modes, currentMode: snap.currentMode,
                                        configOptions: snap.configOptions)
         // The Pi runs and jobs as the server has them now.
@@ -3746,6 +3762,68 @@ final class SessionDetailViewModel {
         }
     }
 
+    // MARK: - What waits, first
+
+    /// The connection of the card on screen, while the card came from
+    /// ``showWhatWaits(_:)`` and this screen is not attached to it yet.
+    @ObservationIgnored private var earlyConnection: String?
+    /// Requests answered on this screen. A snapshot made before the answer can
+    /// still be on its way: it must not bring the card back.
+    @ObservationIgnored private var answeredHere: Set<String> = []
+    /// Attach snapshots taken in so far: once one is in, it and the events
+    /// after it say what waits.
+    @ObservationIgnored private var attachSnapshots = 0
+    @ObservationIgnored private var earlyWaitTask: Task<Void, Never>?
+    /// How often an early card is checked while nothing is attached.
+    @ObservationIgnored var earlyWaitRecheck: Duration = .seconds(10)
+
+    /// Show what the session waits for ahead of everything else it loads. The
+    /// card otherwise comes last: after what changed in the transcript, the
+    /// folder list, a look for the connection and the running turn's whole
+    /// snapshot (about 1 MB in a long turn), one after the other, which took
+    /// minutes on a slow line after a tap on the request's notification. This
+    /// is one request of tens of kilobytes, next to all that. The card can be
+    /// answered at once.
+    private func showWhatWaits(_ id: Int) {
+        guard historyUnavailable == nil, !isSuspended else { return }
+        earlyWaitTask?.cancel()
+        let known = attachSnapshots
+        let client = self.client
+        earlyWaitTask = Task { [weak self] in
+            var failures = 0
+            while !Task.isCancelled {
+                let read: Result<LiveSessionSnapshot?, Error>
+                do { read = .success(try await client.waitingSnapshot(conversationId: id)) } catch { read = .failure(error) }
+                if case .failure = read { failures += 1 } else { failures = 0 }
+                guard !Task.isCancelled,
+                      let pause = self?.takeEarly(read, attachedBefore: known, failures: failures) else { return }
+                try? await Task.sleep(for: pause)
+            }
+        }
+    }
+
+    /// Show what an early read found. Returns when to look again, or nil when
+    /// that is over: nothing waits, or the attach came in.
+    private func takeEarly(_ read: Result<LiveSessionSnapshot?, Error>, attachedBefore known: Int,
+                           failures: Int) -> Duration? {
+        guard attachSnapshots == known else { return nil }
+        switch read {
+        case .success(let snap):
+            guard let snap, snap.hasPendingCard, let conn = snap.connectionId else {
+                if earlyConnection != nil { clearInteractivePrompts() }
+                return nil
+            }
+            earlyConnection = conn
+            restorePending(from: snap)
+            // Until the attach, nothing else says that it was answered on
+            // another device, or that the next one waits.
+            return earlyWaitRecheck
+        case .failure:
+            // The load beside it says what is wrong with the server.
+            return failures > 5 ? nil : .seconds(min(failures, 3))
+        }
+    }
+
     // MARK: - Interactive prompts (permission / question / plan)
 
     /// Resolve the pending permission (or ExitPlanMode) by selecting an option.
@@ -3753,9 +3831,10 @@ final class SessionDetailViewModel {
     /// `false` so the card can re-enable and show an inline error. The agent then
     /// continues — or stops, for a `reject*` option — over the same stream.
     func respondPermission(optionId: String) async -> Bool {
-        guard let pending = pendingPermission, let conn = connectionID else { return false }
+        guard let pending = pendingPermission, let conn = earlyConnection ?? connectionID else { return false }
         do {
             try await client.respondPermission(connectionId: conn, requestId: pending.requestId, optionId: optionId)
+            answeredHere.insert(pending.requestId)
             // Optimistic clear; the stream also echoes `permission_resolved`
             // (idempotent — matched by request id).
             if pendingPermission?.requestId == pending.requestId { pendingPermission = nil }
@@ -3769,9 +3848,10 @@ final class SessionDetailViewModel {
 
     /// Answer the pending `ask_user_question`. Optimistic clear on success.
     func answerQuestion(_ answer: QuestionAnswer) async -> Bool {
-        guard let pending = pendingQuestion, let conn = connectionID else { return false }
+        guard let pending = pendingQuestion, let conn = earlyConnection ?? connectionID else { return false }
         do {
             try await client.answerQuestion(connectionId: conn, questionId: pending.questionId, answer: answer)
+            answeredHere.insert(pending.questionId)
             if pendingQuestion?.questionId == pending.questionId { pendingQuestion = nil }
             requestScrollToBottom()
             return true
@@ -3795,11 +3875,12 @@ final class SessionDetailViewModel {
     /// keep-planning turn is usually still winding down at this point, so the
     /// follow-up is parked and flushed when the turn completes.
     func answerPlanApproval(decision: PlanApprovalDecision, feedback: String?) async -> Bool {
-        guard let pending = pendingPlanApproval, let conn = connectionID else { return false }
+        guard let pending = pendingPlanApproval, let conn = earlyConnection ?? connectionID else { return false }
         let notes = (feedback ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             try await client.answerPlanApproval(connectionId: conn, approvalId: pending.approvalId,
                                                 decision: decision, feedback: notes.isEmpty ? nil : notes)
+            answeredHere.insert(pending.approvalId)
             if pendingPlanApproval?.approvalId == pending.approvalId { pendingPlanApproval = nil }
             if decision == .requestChanges, !notes.isEmpty {
                 // Park the notes for THIS turn's completion — `finalize` picks them
@@ -3824,6 +3905,7 @@ final class SessionDetailViewModel {
     /// (`finalize` — the one path that legitimately delivers them — reads them
     /// before calling this.)
     private func clearInteractivePrompts() {
+        earlyConnection = nil
         pendingPermission = nil
         pendingQuestion = nil
         pendingPlanApproval = nil
@@ -4873,6 +4955,8 @@ final class SessionDetailViewModel {
         reattachRetryTask = nil
         warmUpTask?.cancel()
         warmUpTask = nil
+        earlyWaitTask?.cancel()
+        earlyWaitTask = nil
         sendTask?.cancel()
         sendTask = nil
         consumerTask?.cancel()
