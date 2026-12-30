@@ -267,6 +267,8 @@ final class SessionArchiveTests: XCTestCase {
         await model.load()
         let archived = try XCTUnwrap(model.conversations.first { $0.id == 12 })
         await model.setPinned(archived, pinned: true)
+        // A call that failed puts the pin back, and says why here.
+        XCTAssertNil(model.error)
         XCTAssertTrue(model.pinned(searchText: "").contains { $0.id == 12 })
         XCTAssertFalse(model.archivedSessions(searchText: "").contains { $0.id == 12 })
     }

@@ -21,11 +21,16 @@ struct AskStatusView: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(AskColor.good(scheme))
                 .widgetAccentable()
+                .fixedSize()
                 Spacer(minLength: 0)
-                Text(verbatim: AskText.named(when, nothing.serverName))
-                    .font(.system(size: 13).monospacedDigit())
-                    .foregroundStyle(AskColor.secondText(scheme))
-                    .lineLimit(1)
+                // The time matters more than which server.
+                ViewThatFits(in: .horizontal) {
+                    Text(verbatim: AskText.named(when, nothing.serverName))
+                    Text(verbatim: when)
+                }
+                .font(.system(size: 13).monospacedDigit())
+                .foregroundStyle(AskColor.secondText(scheme))
+                .lineLimit(1)
             }
             HStack(alignment: .top, spacing: 0) {
                 AskStatusNumber(value: status.moving, name: AskText.moving, kind: .moving)
