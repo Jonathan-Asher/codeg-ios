@@ -352,6 +352,11 @@ jobs:
           fmt=cat
           if command -v xcbeautify >/dev/null 2>&1; then fmt="xcbeautify --renderer github-actions"; fi
           read -r -a extra <<<"${XCODEBUILD_EXTRA:-}"
+          # Someone works, or sleeps, next to that Mac: what plays or records
+          # is tested on GitHub's machines only.
+          if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]; then
+            while read -r class; do extra+=("-skip-testing:CodegiOSTests/$class"); done < scripts/audible-tests.txt
+          fi
           xcodebuild test \
             -project CodegiOS.xcodeproj \
             -scheme CodegiOS \
