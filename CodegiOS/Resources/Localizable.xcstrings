@@ -311,6 +311,46 @@
         }
       }
     },
+    "Everyone gets it tonight" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今晚所有人都会收到"
+          }
+        }
+      }
+    },
+    "Nothing changes for now" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂时保持不变"
+          }
+        }
+      }
+    },
+    "Test group first" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先给测试组"
+          }
+        }
+      }
+    },
+    "Then it asks you again" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "然后会再次询问你"
+          }
+        }
+      }
+    },
     "All tests pass. Ship the new version?" : {
       "localizations" : {
         "zh-Hans" : {

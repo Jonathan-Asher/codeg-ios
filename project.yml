@@ -63,7 +63,7 @@ settings:
     ENABLE_USER_SCRIPT_SANDBOXING: "YES"
     # One version for the app and its extensions (App Store Connect wants
     # them equal). `scripts/release.sh` bumps these two.
-    MARKETING_VERSION: "1.4.20"
+    MARKETING_VERSION: "1.4.21"
     CURRENT_PROJECT_VERSION: "2"
 
 targets:

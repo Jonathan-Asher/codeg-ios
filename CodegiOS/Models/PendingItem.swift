@@ -10,11 +10,15 @@ struct PendingOption: Decodable, Hashable, Sendable {
     let id: String
     let label: String
     var kind: String?
+    /// What picking it does, in the agent's words. Nil from a server that
+    /// predates it.
+    var description: String?
 
-    init(id: String, label: String, kind: String? = nil) {
+    init(id: String, label: String, kind: String? = nil, description: String? = nil) {
         self.id = id
         self.label = label
         self.kind = kind
+        self.description = description
     }
 }
 

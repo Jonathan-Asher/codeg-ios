@@ -214,21 +214,28 @@ other. In a session with a long turn on a slow line that took minutes.
   start) leaves the running reply out as well; none needs it, and each was up
   to 2 MB in a long turn.
 
-### Home Screen widget (1.4.19)
+### Home Screen widget (1.4.19, large size 1.4.21)
 
-"Waiting for you" as a medium Home Screen widget: one waiting item at a time,
-oldest first, with an arrow to the next. The extension is `AskWidget/`
+"Waiting for you" as a medium or large Home Screen widget: one waiting item at
+a time, oldest first, with an arrow to the next. The extension is `AskWidget/`
 (bundle id `io.ashurov.codeg.AskWidget`); what it shows and does is in
 `CodegiOS/Shared/AskWidget/`, which the app compiles too (the unit tests, and
 handing over the servers). It needs nothing new from the server:
 `list_pending_items` and `acp_answer_question`.
 
-- **What it answers itself.** One question, single choice, with exactly two
-  options of up to 60 characters (`AskItem.answerOptions`). The option marked
+- **What it answers itself.** One question, single choice, with two options,
+  or up to three on the large size (`AskSize.maxOptions`), of up to 60
+  characters (`AskItem.answerOptions`). The option marked
   "(Recommended)" is the white button; without a mark neither is. More
   options, several choices, several questions in one form, free text, a
   secret, a permission request and a plan show their text and Open, which
   goes to the session in the app.
+- **The large size** has the answers under each other, each with the
+  `description` of the option in `list_pending_items` (codeg fork.296; without
+  it the row is the label alone), the arrow at the top and the question in
+  larger type while it fits. The rows get their height first, the question
+  takes the rest. Both sizes share one state: with both on the Home Screen
+  they show the same question.
 - **Two taps.** The first tap (`ChooseAnswerIntent`) only shows the chosen
   answer in full above "Send answer" and "Back", and runs out after two
   minutes. The second (`SendAnswerIntent`) needs an unlocked phone

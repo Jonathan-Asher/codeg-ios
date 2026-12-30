@@ -120,22 +120,39 @@ final class AskWidgetTests: XCTestCase {
         XCTAssertEqual(item.options.map(\.id), ["Water it (Recommended)", "Leave it"], "the answer is the full label")
         XCTAssertEqual(item.options.map(\.title), ["Water it", "Leave it"])
         XCTAssertEqual(item.options.map(\.recommended), [true, false])
+        XCTAssertTrue(item.isAnswerable(on: .medium))
+        XCTAssertTrue(item.isAnswerable(on: .large))
+    }
+
+    func testThreeOptionsAreForTheLargeSize() throws {
+        let json = """
+        [{"id": "Now (Recommended)", "label": "Now (Recommended)", "description": " Everyone gets it "},
+         {"id": "Later", "label": "Later", "description": ""}, {"id": "Never", "label": "Never"}]
+        """
+        var question = pending()
+        question.options = try CodegJSON.decoder.decode([PendingOption].self, from: Data(json.utf8))
+        let item = AskItem(question)
+        XCTAssertEqual(item.options.map(\.title), ["Now", "Later", "Never"])
+        XCTAssertEqual(item.options.map(\.detail), ["Everyone gets it", nil, nil], "an older server sends none")
+        XCTAssertFalse(item.isAnswerable(on: .medium), "no room for three")
+        XCTAssertTrue(item.isAnswerable(on: .large))
     }
 
     func testEverythingElseOpensInTheApp() {
-        XCTAssertFalse(AskItem(pending(options: ["A", "B", "C"])).isAnswerable, "more than two options")
-        XCTAssertFalse(AskItem(pending(options: ["A"])).isAnswerable)
-        XCTAssertFalse(AskItem(pending(options: [])).isAnswerable, "free text")
-        XCTAssertFalse(AskItem(pending(multi: true)).isAnswerable, "several choices")
-        XCTAssertFalse(AskItem(pending(count: 2)).isAnswerable, "a form of two questions")
-        XCTAssertFalse(AskItem(pending(secret: true)).isAnswerable)
-        XCTAssertFalse(AskItem(pending(source: "permission", kind: "permission")).isAnswerable)
-        XCTAssertFalse(AskItem(pending(source: "plan_approval", kind: "plan")).isAnswerable)
-        XCTAssertFalse(AskItem(pending(options: ["Yes", "Yes (Recommended)"])).isAnswerable, "two equal buttons")
-        XCTAssertFalse(AskItem(pending(options: ["Yes", " "])).isAnswerable)
-        XCTAssertFalse(AskItem(pending(options: [String(repeating: "x", count: 61), "No"])).isAnswerable,
+        XCTAssertFalse(AskItem(pending(options: ["A", "B", "C", "D"])).isAnswerable(on: .large), "more than three options")
+        XCTAssertFalse(AskItem(pending(options: ["A", "B", "A (Recommended)"])).isAnswerable(on: .large), "two equal buttons")
+        XCTAssertFalse(AskItem(pending(options: ["A"])).isAnswerable(on: .large))
+        XCTAssertFalse(AskItem(pending(options: [])).isAnswerable(on: .large), "free text")
+        XCTAssertFalse(AskItem(pending(multi: true)).isAnswerable(on: .large), "several choices")
+        XCTAssertFalse(AskItem(pending(count: 2)).isAnswerable(on: .large), "a form of two questions")
+        XCTAssertFalse(AskItem(pending(secret: true)).isAnswerable(on: .large))
+        XCTAssertFalse(AskItem(pending(source: "permission", kind: "permission")).isAnswerable(on: .large))
+        XCTAssertFalse(AskItem(pending(source: "plan_approval", kind: "plan")).isAnswerable(on: .large))
+        XCTAssertFalse(AskItem(pending(options: ["Yes", "Yes (Recommended)"])).isAnswerable(on: .large), "two equal buttons")
+        XCTAssertFalse(AskItem(pending(options: ["Yes", " "])).isAnswerable(on: .large))
+        XCTAssertFalse(AskItem(pending(options: [String(repeating: "x", count: 61), "No"])).isAnswerable(on: .large),
                        "a label the second tap can't show in full")
-        XCTAssertTrue(AskItem(pending(options: [String(repeating: "x", count: 60) + " (recommended)", "No"])).isAnswerable)
+        XCTAssertTrue(AskItem(pending(options: [String(repeating: "x", count: 60) + " (recommended)", "No"])).isAnswerable(on: .medium))
     }
 
     func testRecommendedLabels() {
@@ -344,6 +361,30 @@ final class AskWidgetTests: XCTestCase {
         let page = try await current(engine)
         guard case .nothing(let nothing) = page else { return XCTFail("\(page)") }
         XCTAssertEqual(nothing.notice, .answered("No"))
+    }
+
+    func testTheThirdAnswerOfTheLargeSizeIsTheOneSent() async throws {
+        service.items = [item("a", ["Now (Recommended)", "Tomorrow", "Never"]), item("b")]
+        let engine = engine()
+        _ = try await ask(engine)
+        await engine.choose(serverID: server.id, requestID: "a", optionID: "Never")
+        let chosen = try await ask(engine)
+        XCTAssertEqual(chosen.chosen?.title, "Never")
+        clock.advance(2)
+        await engine.send(serverID: server.id, requestID: "a", optionID: "Never")
+        XCTAssertEqual(service.sent.map(\.option), ["Never"])
+        let next = try await ask(engine)
+        XCTAssertEqual(next.item.requestID, "b")
+        XCTAssertEqual(next.notice, .answered("Never"))
+    }
+
+    /// The list kept by the version before has options without a detail.
+    func testReadsWhatTheVersionBeforeKept() throws {
+        let kept = AskOption(id: "Yes", title: "Yes", recommended: true, detail: "Does it")
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(kept)) as? [String: Any])
+        XCTAssertNotNil(json.removeValue(forKey: "detail"))
+        let read = try JSONDecoder().decode(AskOption.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertEqual(read, AskOption(id: "Yes", title: "Yes", recommended: true))
     }
 
     func testSendingNeedsTheFirstTap() async throws {

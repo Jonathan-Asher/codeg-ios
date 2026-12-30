@@ -6,6 +6,16 @@ import Foundation
 // extension (AskWidget/). The extension shows and answers; the app has it to
 // hand over its servers, to refresh the widget, and for the unit tests.
 
+/// The widget's sizes.
+enum AskSize: Sendable {
+    /// Two answers next to each other.
+    case medium
+    /// Up to three under each other, with a line on what each does.
+    case large
+
+    var maxOptions: Int { self == .large ? 3 : 2 }
+}
+
 /// One option of a waiting question.
 struct AskOption: Codable, Hashable, Sendable {
     /// What the answer carries: the agent's label in full.
@@ -13,11 +23,14 @@ struct AskOption: Codable, Hashable, Sendable {
     /// What the button says: the label without its "(Recommended)".
     let title: String
     let recommended: Bool
+    /// What it does, for the large widget.
+    let detail: String?
 
-    init(id: String, title: String, recommended: Bool = false) {
+    init(id: String, title: String, recommended: Bool = false, detail: String? = nil) {
         self.id = id
         self.title = title
         self.recommended = recommended
+        self.detail = detail
     }
 }
 
@@ -39,10 +52,14 @@ struct AskItem: Codable, Hashable, Sendable, Identifiable {
     let requestID: String
     /// The question's id inside its set.
     let questionID: String?
-    /// The two options, when the widget can answer; empty when only the app can.
+    /// The two or three options, when a widget can answer; empty when only the
+    /// app can.
     let options: [AskOption]
 
-    var isAnswerable: Bool { !options.isEmpty }
+    /// Whether a widget of this size has room for the answers.
+    func isAnswerable(on size: AskSize) -> Bool {
+        !options.isEmpty && options.count <= size.maxOptions
+    }
 
     func option(_ id: String) -> AskOption? { options.first { $0.id == id } }
 
@@ -77,21 +94,24 @@ struct AskItem: Codable, Hashable, Sendable, Identifiable {
         options = Self.answerOptions(item)
     }
 
-    /// The options to offer: exactly two, on a single question with a single
+    /// The options to offer: two or three, on a single question with a single
     /// choice. Anything else (more options, several choices, several questions
     /// in one form, free text, a secret, a permission, a plan) opens in the app.
     static func answerOptions(_ item: PendingItem) -> [AskOption] {
         guard item.source == "question", let question = item.question,
               question.count == 1, !question.multiSelect, !question.secret,
               !question.itemId.isEmpty, !item.connectionId.isEmpty, !item.requestId.isEmpty,
-              item.options.count == 2 else { return [] }
+              (2...AskSize.large.maxOptions).contains(item.options.count) else { return [] }
         let options = item.options.map { option -> AskOption in
             let label = RecommendedLabel.split(option.id)
-            return AskOption(id: option.id, title: label.text, recommended: label.recommended)
+            let detail = option.description?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return AskOption(id: option.id, title: label.text, recommended: label.recommended,
+                             detail: detail.isEmpty ? nil : detail)
         }
         let titles = options.map { $0.title.trimmingCharacters(in: .whitespacesAndNewlines) }
-        // Two buttons that read the same can't be told apart.
-        guard titles.allSatisfy({ !$0.isEmpty && $0.count <= maxLabel }), titles[0] != titles[1] else { return [] }
+        // Buttons that read the same can't be told apart.
+        guard titles.allSatisfy({ !$0.isEmpty && $0.count <= maxLabel }),
+              Set(titles).count == titles.count else { return [] }
         return options
     }
 }

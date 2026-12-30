@@ -2,10 +2,23 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// The medium "Waiting for you" widget: one question with its two answers, a
-/// second tap before one is sent, "Nothing needs you", or what is wrong.
+private struct AskSizeKey: EnvironmentKey {
+    static let defaultValue = AskSize.medium
+}
+
+extension EnvironmentValues {
+    /// The size the widget is drawn at.
+    var askSize: AskSize {
+        get { self[AskSizeKey.self] }
+        set { self[AskSizeKey.self] = newValue }
+    }
+}
+
+/// The "Waiting for you" widget: one question with its answers, a second tap
+/// before one is sent, "Nothing needs you", or what is wrong.
 struct AskWidgetView: View {
     let page: AskPage
+    @Environment(\.askSize) private var size
 
     static let padding: CGFloat = 20
 
@@ -15,6 +28,8 @@ struct AskWidgetView: View {
             case .ask(let ask):
                 if let chosen = ask.chosen {
                     AskConfirmView(ask: ask, chosen: chosen)
+                } else if size == .large {
+                    AskLargeQuestionView(ask: ask)
                 } else {
                     AskQuestionView(ask: ask)
                 }
@@ -75,7 +90,7 @@ private struct AskQuestionView: View {
                 .padding(.top, 3)
             Spacer(minLength: 4)
             HStack(spacing: 8) {
-                if ask.item.isAnswerable {
+                if ask.item.isAnswerable(on: .medium) {
                     ForEach(ask.item.options, id: \.id) { option in
                         Button(intent: ChooseAnswerIntent(serverID: ask.serverID, requestID: ask.item.requestID,
                                                           optionID: option.id)) {
@@ -101,35 +116,120 @@ private struct AskQuestionView: View {
     }
 }
 
+/// The large size: the answers under each other, each with what it does, and
+/// the arrow at the top, where it leaves them the whole width.
+private struct AskLargeQuestionView: View {
+    let ask: AskPage.Ask
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                AskHeader(ask: ask)
+                if let nextID = ask.nextID {
+                    Button(intent: ShowNextAskIntent(itemID: nextID)) {
+                        AskNextLabel()
+                    }
+                    .accessibilityLabel(Text(verbatim: AskText.next))
+                }
+            }
+            AskQuestionText(item: ask.item)
+                .padding(.top, 6)
+            Spacer(minLength: 8)
+            VStack(spacing: 8) {
+                if ask.item.isAnswerable(on: .large) {
+                    ForEach(ask.item.options, id: \.id) { option in
+                        Button(intent: ChooseAnswerIntent(serverID: ask.serverID, requestID: ask.item.requestID,
+                                                          optionID: option.id)) {
+                            AskOptionRow(option: option)
+                                .privacySensitive()
+                        }
+                        .accessibilityLabel(Text(verbatim: AskText.answerLabel(option)))
+                        .accessibilityHint(Text(verbatim: option.detail ?? ""))
+                    }
+                } else if let url = AskLink.url(conversationID: ask.item.conversationID, serverID: ask.serverID) {
+                    Link(destination: url) {
+                        AskButtonLabel(title: AskText.open, prominent: true)
+                    }
+                }
+            }
+            // The answers get their height first; the question takes the rest.
+            .fixedSize(horizontal: false, vertical: true)
+            .layoutPriority(1)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// One answer of the large size.
+private struct AskOptionRow: View {
+    let option: AskOption
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.widgetRenderingMode) private var mode
+
+    private var isWhite: Bool { option.recommended && mode == .fullColor }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(verbatim: option.title)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(isWhite ? AskColor.onWhite : .white)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .askDirection(of: option.title)
+            if let detail = option.detail {
+                Text(verbatim: detail)
+                    .font(.system(size: 13))
+                    .foregroundStyle(isWhite ? AskColor.onWhite.opacity(0.85) : AskColor.askSecondText(scheme))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .askDirection(of: detail)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .frame(minHeight: 44)
+        .background(AskButtonGround(prominent: option.recommended))
+        .contentShape(Rectangle())
+    }
+}
+
 /// The question and which session asks. A long question takes the session's
-/// line too.
+/// line too; on the large size it is set in larger type while that fits.
 private struct AskQuestionText: View {
     let item: AskItem
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.askSize) private var size
 
     private var text: String { item.text.isEmpty ? AskText.kind(item.kind) : item.text }
 
     var body: some View {
         ViewThatFits(in: .vertical) {
-            if let session = item.session {
-                VStack(alignment: .leading, spacing: 2) {
-                    question.fixedSize(horizontal: false, vertical: true)
-                    Text(verbatim: session)
-                        .font(.system(size: 13))
-                        .foregroundStyle(AskColor.askSecondText(scheme))
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .askDirection(of: session)
-                }
-            }
-            question
+            if size == .large { whole(20) }
+            whole(15)
+            question(15)
         }
         .privacySensitive()
     }
 
-    private var question: some View {
+    /// All of the question, with the session under it.
+    private func whole(_ fontSize: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            question(fontSize).fixedSize(horizontal: false, vertical: true)
+            if let session = item.session {
+                Text(verbatim: session)
+                    .font(.system(size: fontSize > 15 ? 15 : 13))
+                    .foregroundStyle(AskColor.askSecondText(scheme))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .askDirection(of: session)
+            }
+        }
+    }
+
+    private func question(_ fontSize: CGFloat) -> some View {
         Text(verbatim: text)
-            .font(.system(size: 15, weight: .semibold))
+            .font(.system(size: fontSize, weight: .semibold))
             .foregroundStyle(.white)
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -221,6 +321,7 @@ private struct AskConfirmView: View {
     let ask: AskPage.Ask
     let chosen: AskOption
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.askSize) private var size
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -236,11 +337,20 @@ private struct AskConfirmView: View {
             VStack(alignment: .leading, spacing: 2) {
                 // The answer in full: a button may have cut it.
                 Text(verbatim: chosen.title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: size == .large ? 20 : 15, weight: .semibold))
                     .foregroundStyle(.white)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .askDirection(of: chosen.title)
+                if size == .large, let detail = chosen.detail {
+                    Text(verbatim: detail)
+                        .font(.system(size: 15))
+                        .foregroundStyle(.white)
+                        .lineLimit(3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .askDirection(of: detail)
+                        .padding(.bottom, 8)
+                }
                 Text(verbatim: ask.item.text)
                     .font(.system(size: 13))
                     .foregroundStyle(AskColor.askSecondText(scheme))

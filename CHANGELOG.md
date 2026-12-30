@@ -12,6 +12,13 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Added
 
+- A large size of the "Waiting for you" widget (2026-12-31). It has room for
+  questions with three answers, which the medium size can only open in the
+  app, and for a longer question. The answers stand under each other, each
+  with a line on what it does when your codeg server sends one (from
+  fork.296 on). As before, an answer takes two taps. To add it: hold the Home
+  Screen, Edit, Add Widget, Codeg Plus, and swipe to the second size.
+
 - A Home Screen widget, "Waiting for you" (2026-12-30). It shows the question
   that has waited longest on the selected server, with its two answers; the
   recommended one is white. The first tap shows your answer in full, and
