@@ -766,6 +766,18 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Changed
 
+- Back in seconds after a lost line (2026-12-30). When the connection to your
+  server gets stuck or drops, on mobile data say, a running reply goes on
+  within about a second of the network being back, and within about five
+  seconds of a line that got stuck, instead of 10 to 35. Only what you
+  missed is downloaded (a few kilobytes) rather than the whole running reply
+  again, and large updates come compressed. The app opens a second connection
+  next to one that stopped answering and keeps whichever delivers first, so
+  the screen doesn't fall back to "connecting", and while there is no
+  connection it tries every second and a half instead of waiting longer each
+  time. The full gain needs the matching codeg server; with an older one the
+  app reconnects sooner but still downloads the whole reply.
+
 - The app feels faster (1.4.16, 2026-12-10). A message goes out at once: the session keeps its
   connection to the server open while you read and write, so sending no
   longer opens a new one and waits for it first, and the agent is started
@@ -891,6 +903,9 @@ the text as the git tag message and the GitHub Release notes.
   `scripts/release.sh --archive` and CI.
 
 ### Fixed
+
+- A permission or question answered on another device while the phone was
+  offline no longer stays on the phone after it reconnects (2026-12-30).
 
 - A request shows right away when you open its session (2026-12-30). After a
   tap on a "needs your permission" notification the card could take minutes on

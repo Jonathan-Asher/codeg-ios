@@ -199,13 +199,25 @@ final class ScriptedStream: SessionEventStream, @unchecked Sendable {
         case dropOnAttach(String)
         /// The server confirms the attach with this snapshot.
         case attach(LiveSessionSnapshot)
+        /// Asked for what came after an event, the server sends these; asked
+        /// for everything, the snapshot.
+        case catchUp([EventEnvelope], upTo: UInt64, else: LiveSessionSnapshot)
+        /// Nothing answers until the test calls ``ScriptedStream/open(_:)``.
+        case silent
     }
 
     let frames: AsyncStream<EventStream.Frame>
     private let continuation: AsyncStream<EventStream.Frame>.Continuation
-    let script: Script
+    private(set) var script: Script
     private(set) var attachedConnections: [String] = []
+    /// What each attach asked for: the events after this one, nil everything.
+    private(set) var attachedSince: [UInt64?] = []
     private(set) var isClosed = false
+    /// Whether it was opened to go on trying until something answers.
+    private(set) var isRetrying = false
+    private(set) var linkChecks = 0
+    private(set) var triesNow = 0
+    private(set) var isWatched: Bool?
 
     init(_ script: Script) {
         self.script = script
@@ -214,15 +226,38 @@ final class ScriptedStream: SessionEventStream, @unchecked Sendable {
         continuation = captured
     }
 
-    func start() { continuation.yield(.ready) }
+    func start() {
+        if case .silent = script { return }
+        continuation.yield(.ready)
+    }
+
+    func start(retrying pace: StreamRetryPace) {
+        isRetrying = true
+        start()
+    }
+
+    /// Something answers a ``Script/silent`` stream at last.
+    func open(_ script: Script) {
+        self.script = script
+        continuation.yield(.ready)
+    }
+
+    func checkLink() { linkChecks += 1 }
+    func tryNow() { triesNow += 1 }
+    func setWatched(_ watched: Bool) { isWatched = watched }
 
     func attach(subscriptionId: String, connectionId: String, sinceSeq: UInt64?) {
         attachedConnections.append(connectionId)
+        attachedSince.append(sinceSeq)
         switch script {
         case .dropOnAttach(let reason):
             drop(reason)
         case .attach(let snapshot):
             continuation.yield(.snapshot(snapshot))
+        case .catchUp(let events, let upTo, let snapshot):
+            continuation.yield(sinceSeq == nil ? .snapshot(snapshot) : .replay(events, upTo: upTo))
+        case .silent:
+            break
         }
     }
 
@@ -260,6 +295,13 @@ final class StreamFactory {
         opened.append(stream)
         return stream
     }
+}
+
+extension StreamReconnect.Timing {
+    /// The app's reconnect timing, sped up.
+    static let quick = StreamReconnect.Timing(
+        pace: .init(fast: 0.04, fastFor: 60, medium: 0.1, mediumUntil: 300, slow: 0.15),
+        askServerAfter: 0.3, askServerEvery: 0.3, checkQuietTurnAfter: 0.3)
 }
 
 // MARK: - Wire fixtures
@@ -331,7 +373,11 @@ enum Fixtures {
     }
 
     static func event(_ json: String) -> EventStream.Frame {
-        .event(try! CodegJSON.decoder.decode(EventEnvelope.self, from: Data(json.utf8)))
+        .event(envelope(json))
+    }
+
+    static func envelope(_ json: String) -> EventEnvelope {
+        try! CodegJSON.decoder.decode(EventEnvelope.self, from: Data(json.utf8))
     }
 
     /// `text` as a JSON string literal.

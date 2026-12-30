@@ -6,7 +6,7 @@ import XCTest
 /// it, its answers never come back. Within seconds (here a sped-up copy of the
 /// app's 3 + 5 s) the message waits above the message bar as "Not sent · Can't
 /// reach Box — will send when it's back", a message written meanwhile queues
-/// behind it, a dropped socket opens no new one until the server answers, and
+/// behind it, a dropped socket tries at once when the server answers, and
 /// the moment it answers the message goes by itself under the same client id,
 /// not delivered twice when the server already had it. Against a mock codeg
 /// server, scripted sockets and a scripted health probe.
@@ -200,9 +200,9 @@ final class UnreachableServerTests: XCTestCase {
 
     // MARK: - The socket of a running turn
 
-    func testADroppedSocketWaitsForTheServerThenReconnectsAtOnce() async throws {
+    func testADroppedSocketKeepsTryingAndTriesAtOnceWhenTheServerAnswers() async throws {
         let prompting = ScriptedStream.Script.attach(Fixtures.snapshot(status: "prompting", liveText: "Reading the logs"))
-        let factory = StreamFactory([prompting], fallback: prompting)
+        let factory = StreamFactory([prompting], fallback: .silent)
         let monitor = ConnectivityMonitor(source: nil)
         monitor.apply(NetworkPath(status: .satisfied, interfaces: ["cellular"]))
         let status = LinkStatus(connectivity: monitor)
@@ -213,7 +213,7 @@ final class UnreachableServerTests: XCTestCase {
                                            makeEventStream: { _ in factory.make() },
                                            connectivity: monitor, linkStatus: status, reachability: reachability)
         models.append(model)
-        model.reconnectTiming = .init(base: .milliseconds(10), cap: .milliseconds(40), slow: .milliseconds(150))
+        model.reconnectTiming = .quick
         await model.load()
         let live = await eventually { model.isInFlight }
         XCTAssertTrue(live)
@@ -223,15 +223,20 @@ final class UnreachableServerTests: XCTestCase {
         _ = await reachability.probe()
         factory.opened[0].drop(EventStream.noAnswerReason)
         try await Task.sleep(for: .milliseconds(1_200))
-        XCTAssertEqual(factory.opened.count, 1, "no socket into a server that doesn't answer")
+        XCTAssertEqual(factory.opened.count, 2, "one stream, which tries by itself")
+        XCTAssertTrue(factory.opened[1].isRetrying)
         XCTAssertTrue(model.isInFlight, "the turn stays on screen")
         XCTAssertNil(model.liveTurn?.errorMessage)
         XCTAssertTrue(status.inputs.down, "the capsule says it is reconnecting")
         XCTAssertGreaterThan(probe.calls, 1, "the server is asked every few seconds")
 
         probe.answers = true
-        let reattached = await eventually(timeout: 5) { factory.opened.count == 2 && !status.inputs.down }
-        XCTAssertTrue(reattached, "one socket, the moment the server answers")
+        let tried = await eventually(timeout: 5) { factory.opened[1].triesNow > 0 }
+        XCTAssertTrue(tried, "an attempt the moment the server answers")
+        factory.opened[1].open(prompting)
+        let reattached = await eventually(timeout: 5) { !status.inputs.down }
+        XCTAssertTrue(reattached)
+        XCTAssertEqual(factory.opened.count, 2)
         XCTAssertEqual(factory.opened[1].attachedConnections, ["conn-1"])
         XCTAssertTrue(model.isInFlight)
     }

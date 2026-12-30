@@ -168,7 +168,7 @@ final class WarmSocketSendTests: XCTestCase {
             .attach(Fixtures.snapshot(status: "prompting", liveText: "Halfway through the migration")),
         ])
         let model = await openConnectedIdleSession(factory)
-        model.reconnectTiming = .init(base: .milliseconds(10), cap: .milliseconds(40), slow: .milliseconds(150))
+        model.reconnectTiming = .quick
 
         model.draft = "Run the migration"
         model.sendFromComposer()

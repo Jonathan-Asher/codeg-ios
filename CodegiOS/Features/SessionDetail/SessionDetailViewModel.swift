@@ -562,18 +562,33 @@ final class SessionDetailViewModel {
     /// value at spawn and ignores its own terminal frames once superseded — so
     /// closing an old stream during a stale-connection retry can't end the turn.
     private var streamGeneration = 0
-    /// Pending silent reconnect after a transient socket drop (see
-    /// `scheduleReconnect`). Cancelled by `closeStream`.
+    /// The pause before the next silent reconnect after a transient socket
+    /// drop (see `reconnectStream`). Cancelled by `closeStream`.
     private var reconnectTask: Task<Void, Never>?
     /// Tells the server this phone is looking at the session while it is on
     /// screen, so it doesn't push about it (see `SessionPresenceReporter`).
     private let presenceReporter: SessionPresenceReporter
-    @ObservationIgnored private var isOnScreen = false
-    /// Consecutive reconnect attempts made with a network and no frames since
-    /// the last good one. Reset whenever the server confirms a fresh attach (a
-    /// snapshot/replay frame). Past ``StreamReconnect/budget``, recovery asks
-    /// the server once and slows to a try every 30 s.
-    private var streamReconnects = 0
+    @ObservationIgnored private var isOnScreen = false {
+        didSet { stream?.setWatched(isWatched) }
+    }
+    /// Someone sees this session, or hears it: only then is its socket pinged.
+    private var isWatched: Bool { isOnScreen || isTalking || speechModeObserver != nil }
+    /// The last event taken in, so that a reconnect asks only for what it
+    /// missed.
+    @ObservationIgnored private var cursor = StreamCursor()
+    /// When attempts go while the socket is away, over the whole outage. Reset
+    /// whenever the server confirms an attach (a snapshot or replay frame).
+    @ObservationIgnored private var retryPace = StreamRetryPace()
+    /// Asks the server whether the turn ended, while its socket stays away.
+    @ObservationIgnored private var outageCheckTask: Task<Void, Never>?
+    /// Checks on a turn that stays silent after a reconnect.
+    @ObservationIgnored private var quietTurnTask: Task<Void, Never>?
+    /// The events of a replay are being taken in: Talk hears the text once
+    /// they all are.
+    @ObservationIgnored private var isReplaying = false
+    /// A snapshot came while the prompt was on its way and was left unread
+    /// (it may predate the turn): what the agent wrote before it is missing.
+    @ObservationIgnored private var snapshotLeftUnread = false
     /// Sends resolving their connection, attaching their stream or prompting.
     private var sendsInProgress = 0
     /// The prompt is on its way to the server. A reconnect snapshot taken now
@@ -611,11 +626,15 @@ final class SessionDetailViewModel {
     @ObservationIgnored private var reachableWaitTask: Task<Void, Never>?
     /// The server was found not to answer and hasn't answered since.
     private(set) var serverUnreachable = false
-    /// The reconnect a dropped socket is due, while it waits for the network
-    /// or its backoff: the network coming back sends it at once.
+    /// The turn on screen has lost its socket, until the server confirms the
+    /// next attach: waiting for the network, for its pause, or with attempts
+    /// under way.
     @ObservationIgnored private var pendingReconnect: (live: LiveTurn, conn: String, reattach: Bool)?
-    /// The reconnect backoff and the slow retry after it (shorter in tests).
-    @ObservationIgnored var reconnectTiming = StreamReconnect.Timing.standard
+    /// The pace of the attempts, and when the server is asked (shorter in
+    /// tests).
+    @ObservationIgnored var reconnectTiming = StreamReconnect.Timing.standard {
+        didSet { retryPace.timing = reconnectTiming.pace }
+    }
     /// When the transcript on screen was last current with the server: the
     /// saved copy's date, then every load and frame. The offline capsule's age.
     @ObservationIgnored private(set) var lastSyncedAt: Date?
@@ -644,6 +663,7 @@ final class SessionDetailViewModel {
     /// hold to it alone.
     @ObservationIgnored weak var speechModeObserver: SessionTalkObserver? {
         didSet {
+            stream?.setWatched(isWatched)
             guard speechModeObserver !== oldValue, let observer = speechModeObserver else { return }
             if let live = liveTurn {
                 observer.talkLiveText(turnID: talkTurnID, text: live.mainThreadText, isStreaming: live.isStreaming)
@@ -734,6 +754,7 @@ final class SessionDetailViewModel {
     @ObservationIgnored var isTalking = false {
         didSet {
             guard isTalking != oldValue else { return }
+            stream?.setWatched(isWatched)
             presenceReporter.update(conversationID: conversationID, looking: isOnScreen, talking: isTalking)
         }
     }
@@ -742,7 +763,7 @@ final class SessionDetailViewModel {
     /// The idle watch asked the server for a fresh snapshot (a turn seems to
     /// start) and waits for it.
     @ObservationIgnored private var watchSnapshotRequested = false
-    /// Idle-watch sockets lost in a row, for the backoff.
+    /// Connections found gone by the idle watch in a row, for its backoff.
     @ObservationIgnored private var idleWatchDrops = 0
     /// Opens the idle watch after a pause.
     @ObservationIgnored private var idleWatchTask: Task<Void, Never>?
@@ -1174,11 +1195,11 @@ final class SessionDetailViewModel {
             }
             return
         }
-        // Talk's idle watch: make sure its socket survived the background, and
-        // ask for a fresh snapshot (a turn may have started meanwhile).
+        // The idle watch: make sure its socket survived the background, and ask
+        // what it missed (a turn may have started meanwhile).
         if isIdleWatching, let watched = stream, let conn = connectionID {
             watched.checkLink()
-            requestWatchSnapshot(stream: watched, connectionID: conn)
+            catchUpWatch(stream: watched, connectionID: conn)
         }
         // No turn was in flight. Discard any (now-unverifiable) stale live
         // tracking defensively before resyncing — see `discardStaleLiveState`.
@@ -1205,6 +1226,7 @@ final class SessionDetailViewModel {
         isTurnActive = false
         sendTask?.cancel()
         consumerTask?.cancel()
+        cursor.forget()
         closeStream()
         live.flushAllText()
         live.isStreaming = false
@@ -2091,8 +2113,8 @@ final class SessionDetailViewModel {
     /// Attach the event stream, then fire the prompt. Only the prompt can fail
     /// the send: a socket that drops before its attach is confirmed is opened
     /// again, and when it still won't attach the prompt goes anyway and the
-    /// stream is recovered once the turn runs. The reconnect's snapshot carries
-    /// everything the agent streamed in the meantime.
+    /// stream is recovered once the turn runs. That attach brings everything
+    /// the agent streamed in the meantime.
     @discardableResult
     private func attachAndPrompt(conn: String, text: String, attachments sending: [Attachment],
                                  live: LiveTurn, clientMessageID: String, spoken: Bool = false) async throws -> Bool {
@@ -2130,6 +2152,11 @@ final class SessionDetailViewModel {
         if !attached || streamLostBeforeTurn {
             streamLostBeforeTurn = false
             reconnectStream(into: live, connectionID: conn, reason: nil)
+        } else if snapshotLeftUnread {
+            // The socket was replaced while the prompt was on its way, and the
+            // reply's beginning may be in the snapshot that was left unread.
+            snapshotLeftUnread = false
+            stream?.attach(subscriptionId: subscriptionID, connectionId: conn, sinceSeq: nil)
         }
         return false
     }
@@ -2446,7 +2473,6 @@ final class SessionDetailViewModel {
         idleWatchAttached = false
         idleWatchConnection = nil
         sendHandoff = (streamGeneration, live)
-        streamReconnects = 0
         streamLostBeforeTurn = false
         // A turn streams: the socket is checked sooner when it goes quiet.
         current.setStreaming(true)
@@ -2465,8 +2491,9 @@ final class SessionDetailViewModel {
     /// Throws only `APIError.streamGone` (the connection is gone: retry with a
     /// fresh one) and cancellation.
     private func openStream(connectionID conn: String, live: LiveTurn) async throws -> Bool {
-        streamReconnects = 0   // fresh send → fresh reconnect budget
         streamLostBeforeTurn = false
+        // What the last socket brought says nothing about the turn to come.
+        cursor.forget()
         var attempt = 0
         while true {
             attempt += 1
@@ -2494,9 +2521,7 @@ final class SessionDetailViewModel {
         closeStream()
         streamGeneration &+= 1
         let generation = streamGeneration
-        let newStream = makeEventStream()
-        stream = newStream
-        newStream.start()
+        let newStream = openEventStream()
 
         consumerTask = Task { [weak self] in
             await self?.consume(stream: newStream, connectionID: conn, live: live, generation: generation)
@@ -2527,21 +2552,72 @@ final class SessionDetailViewModel {
         }
     }
 
+    /// Make this screen's event stream and open it: until something answers
+    /// when `retrying`, for up to 10 s otherwise.
+    private func openEventStream(retrying: Bool = false) -> any SessionEventStream {
+        let newStream = makeEventStream()
+        stream = newStream
+        newStream.setWatched(isWatched)
+        let now = SystemLivenessClock.shared.now
+        let pace = retryPace
+        retryPace.attempted(at: now)
+        if retrying { newStream.start(retrying: pace) } else { newStream.start() }
+        return newStream
+    }
+
+    /// Something a consumer has yet to take in.
+    private enum Arrival {
+        case frame(EventStream.Frame)
+        /// The events of a replay are all in: the screen is at `upTo`.
+        case endOfReplay(upTo: UInt64?)
+    }
+
+    /// The events of a replay, to be taken in one by one exactly as if they
+    /// had just arrived (one may end the turn, and the next start another),
+    /// the last first.
+    private func unfold(_ events: [EventEnvelope], upTo: UInt64?) -> [Arrival] {
+        isReplaying = !events.isEmpty
+        return [.endOfReplay(upTo: upTo)] + events.reversed().map { .frame(.event($0)) }
+    }
+
+    /// The turn on screen, or the idle watch, has everything up to `upTo`.
+    private func endReplay(upTo: UInt64?, connectionID conn: String) {
+        isReplaying = false
+        if let upTo { cursor.took(eventAt: upTo, of: conn) }
+        guard let live = liveTurn else { return }
+        signalTalkLiveText(live)
+        if isTurnActive { checkIfQuiet(live, connectionID: conn) }
+    }
+
+    /// A reconnect went on with the turn on screen as it was, so nothing said
+    /// anew that it still runs. When it stays silent, ask the server once.
+    private func checkIfQuiet(_ live: LiveTurn, connectionID conn: String) {
+        quietTurnTask?.cancel()
+        let seen = cursor
+        let wait = reconnectTiming.checkQuietTurnAfter
+        quietTurnTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard let self, !Task.isCancelled, self.cursor == seen else { return }
+            // A server that can't say leaves it as it is.
+            self.settleIfTurnEnded(live: live, connectionID: conn, reading: .running)
+        }
+    }
+
     /// The sole consumer of `stream.frames`. Attaches on `.ready`, maps `.event`
     /// frames onto the live turn, and finalizes on terminal frames. A superseded
     /// consumer (its `generation` no longer current) ignores its terminal frames
     /// so it can't end a turn that a newer stream now owns.
     private func consume(stream: any SessionEventStream, connectionID conn: String, live: LiveTurn, generation: Int) async {
         var frames = stream.frames.makeAsyncIterator()
-        await consumeFrames(&frames, first: nil, stream: stream, connectionID: conn, live: live,
+        await consumeFrames(&frames, held: [], stream: stream, connectionID: conn, live: live,
                             generation: generation)
     }
 
     /// ``consume(stream:connectionID:live:generation:)`` over an iterator
-    /// already in use: the idle socket's, when a send takes it over
-    /// (`first` is then the frame that arrived as it did). A stream has one
+    /// already in use: the idle socket's, when a send takes it over (`held`
+    /// is then what had arrived by then, the last first). A stream has one
     /// iterator for its whole life; letting go of one ends the stream.
-    private func consumeFrames(_ frames: inout AsyncStream<EventStream.Frame>.Iterator, first: EventStream.Frame?,
+    private func consumeFrames(_ frames: inout AsyncStream<EventStream.Frame>.Iterator, held: [Arrival],
                                stream: any SessionEventStream, connectionID conn: String, live: LiveTurn,
                                generation: Int) async {
         // The turn this consumer feeds. A mid-turn reconnect REPLACES it with the
@@ -2549,16 +2625,18 @@ final class SessionDetailViewModel {
         // every frame after that point lands on the turn the transcript is showing
         // rather than on an orphaned placeholder.
         var live = live
-        var held = first
+        var held = held
         while true {
             let frame: EventStream.Frame
-            if let pending = held {
-                frame = pending
-                held = nil
-            } else if let next = await frames.next() {
+            switch held.popLast() {
+            case .frame(let next)?:
                 frame = next
-            } else {
-                return
+            case .endOfReplay(let upTo)?:
+                if generation == streamGeneration { endReplay(upTo: upTo, connectionID: conn) }
+                continue
+            case nil:
+                guard let next = await frames.next() else { return }
+                frame = next
             }
             if Task.isCancelled { return }
             // A send took over this socket while it watched an idle
@@ -2572,7 +2650,9 @@ final class SessionDetailViewModel {
             // The turn ended and Talk kept this socket as the idle watch.
             if isCurrent, idleWatchGeneration == generation {
                 switch idleWatch(frame, stream: stream, connectionID: conn) {
-                case .keep: continue
+                case .keep:
+                    if case .replay(let events, let upTo) = frame { held += unfold(events, upTo: upTo) }
+                    continue
                 case .stop: return
                 case .adopt(let adopted): live = adopted; continue
                 }
@@ -2584,12 +2664,20 @@ final class SessionDetailViewModel {
                 // prompt is fired. Otherwise acp_prompt (a separate HTTP request)
                 // can reach the server before the WS attach is registered, and the
                 // first streamed events would be delivered to no subscriber.
-                stream.attach(subscriptionId: subscriptionID, connectionId: conn, sinceSeq: nil)
+                // A reconnect asks only for what the turn on screen missed.
+                if isCurrent {
+                    stream.attach(subscriptionId: subscriptionID, connectionId: conn, sinceSeq: turnPosition(in: conn))
+                }
+            case .snapshotHead(let head):
+                if isCurrent { showWhatWaits(in: head, connectionID: conn) }
             case .snapshot(let snap):
-                // Attach confirmed — a healthy socket. Reset the reconnect budget
-                // and (for the initial connect) release the waiting send.
-                streamReconnects = 0
-                if isCurrent { applyLiveSignals(from: snap) }
+                // Attach confirmed — a healthy socket (see `noteFrame`). For the
+                // initial connect this releases the waiting send.
+                if isCurrent {
+                    applyLiveSignals(from: snap)
+                    snapshotLeftUnread = readyContinuation == nil && promptInFlight
+                    if snapshotLeftUnread { cursor.forget() } else { cursor.took(snapshotAt: snap.eventSeq, of: conn) }
+                }
                 // A mid-turn RECONNECT can drop the socket exactly as a
                 // `permission_request` / `question_request` arrives — losing that
                 // live event. The fresh snapshot still carries the pending card, so
@@ -2641,20 +2729,30 @@ final class SessionDetailViewModel {
                         // The turn ended while the socket was down, so its
                         // `turn_complete` never reached this screen. Without this the
                         // reply stays "working" for good and the queue never moves.
+                        // What it wrote meanwhile isn't on screen either.
+                        cursor.forget()
                         settleIfTurnEnded(live: live, connectionID: conn, reading: snap.turnPhase,
                                           endedWith: snap.lastStopReason)
                     }
                 }
                 if isCurrent { resumeReady(throwing: nil) }
-            case .replay:
-                streamReconnects = 0
-                if isCurrent { resumeReady(throwing: nil) }
+            case .replay(let events, let upTo):
+                // Attach confirmed, and little enough was missed: the turn on
+                // screen goes on with it.
+                if isCurrent {
+                    goOnWithTurn()
+                    held += unfold(events, upTo: upTo)
+                    resumeReady(throwing: nil)
+                }
             case .pong:
                 break
             case .frameCut:
                 if isCurrent { noteCutFrame() }
             case .event(let envelope):
-                if isCurrent { handle(event: envelope.event, live: live) }
+                if isCurrent {
+                    cursor.took(eventAt: envelope.seq, of: conn)
+                    handle(event: envelope.event, live: live)
+                }
             case .detached(let reason):
                 guard isCurrent else { return }
                 // During the attach handshake (before the prompt is accepted), a
@@ -2711,6 +2809,23 @@ final class SessionDetailViewModel {
                 return
             }
         }
+    }
+
+    /// Where an attach for the turn on screen picks up. nil, for a whole
+    /// snapshot, when no turn is on screen or something of it is missing.
+    private func turnPosition(in conn: String) -> UInt64? {
+        guard isTurnActive, liveTurn != nil, readyContinuation == nil, !liveCopyIncomplete else { return nil }
+        return cursor.position(in: conn)
+    }
+
+    /// The server confirmed the attach of a turn that stays on screen as it
+    /// is: the events after it say what changed, the waiting cards included.
+    private func goOnWithTurn() {
+        attachSnapshots += 1
+        earlyConnection = nil
+        guard isTurnActive, readyContinuation == nil else { return }
+        // Recovery parked the status line on "connecting".
+        if case .connecting = sendState { sendState = .thinking }
     }
 
     /// Resolve the pending `openStream` suspension exactly once.
@@ -2784,9 +2899,7 @@ final class SessionDetailViewModel {
         closeStream()
         streamGeneration &+= 1
         let generation = streamGeneration
-        let newStream = makeEventStream()
-        stream = newStream
-        newStream.start()
+        let newStream = openEventStream()
         consumerTask = Task { [weak self] in
             await self?.consumeReattach(stream: newStream, connectionID: conn, generation: generation, serverSaysLive: serverSaysLive)
         }
@@ -2830,12 +2943,22 @@ final class SessionDetailViewModel {
 
     /// Consumer for the reattach stream. Unlike `consume`, it has no `openStream`
     /// continuation to release and it BUILDS the live turn from the attach snapshot
-    /// rather than being handed one. If the snapshot shows nothing in flight, it
-    /// closes the stream (idle connection — leave it alone).
+    /// rather than being handed one; a reconnect goes on with the one on screen
+    /// when the server can say what it missed. If the snapshot shows nothing in
+    /// flight, it closes the stream (idle connection — leave it alone).
     private func consumeReattach(stream: any SessionEventStream, connectionID conn: String, generation: Int, serverSaysLive: Bool = false) async {
         var live: LiveTurn?
         var frames = stream.frames.makeAsyncIterator()
-        while let frame = await frames.next() {
+        var held: [Arrival] = []
+        while true {
+            let arrival: Arrival
+            if let next = held.popLast() {
+                arrival = next
+            } else if let next = await frames.next() {
+                arrival = .frame(next)
+            } else {
+                return
+            }
             if Task.isCancelled { return }
             // A send (or another reattach) superseded us — let go; the new stream owns the turn.
             guard generation == streamGeneration else { return }
@@ -2843,26 +2966,37 @@ final class SessionDetailViewModel {
             // first, is the send's stream.
             if let handoff = sendHandoff, handoff.generation == generation {
                 sendHandoff = nil
-                await consumeFrames(&frames, first: frame, stream: stream, connectionID: conn, live: handoff.live,
-                                    generation: generation)
+                await consumeFrames(&frames, held: held + [arrival], stream: stream, connectionID: conn,
+                                    live: handoff.live, generation: generation)
                 return
+            }
+            let frame: EventStream.Frame
+            switch arrival {
+            case .frame(let next):
+                frame = next
+            case .endOfReplay(let upTo):
+                endReplay(upTo: upTo, connectionID: conn)
+                continue
             }
             noteFrame(frame, on: stream)
             // Idle, and Talk keeps the socket as the idle watch.
             if idleWatchGeneration == generation {
                 switch idleWatch(frame, stream: stream, connectionID: conn) {
-                case .keep: continue
+                case .keep:
+                    if case .replay(let events, let upTo) = frame { held += unfold(events, upTo: upTo) }
+                    continue
                 case .stop: return
                 case .adopt(let adopted): live = adopted; continue
                 }
             }
             switch frame {
             case .ready:
-                stream.attach(subscriptionId: subscriptionID, connectionId: conn, sinceSeq: nil)
+                stream.attach(subscriptionId: subscriptionID, connectionId: conn, sinceSeq: turnPosition(in: conn))
+            case .snapshotHead(let head):
+                showWhatWaits(in: head, connectionID: conn)
             case .snapshot(let snap):
-                // A snapshot means the socket is healthy — reset the reconnect budget.
-                streamReconnects = 0
                 reattachDrops = 0
+                cursor.took(snapshotAt: snap.eventSeq, of: conn)
                 // A reconnect of a turn this screen already shows, as opposed to
                 // the cold attach that opened the session.
                 let resuming = isTurnActive && liveTurn != nil
@@ -2897,6 +3031,7 @@ final class SessionDetailViewModel {
                     // "working" for good with the queue stuck behind it. Frames
                     // that still arrive feed it meanwhile.
                     live = current
+                    cursor.forget()
                     settleIfTurnEnded(live: current, connectionID: conn, reading: snap.turnPhase,
                                       endedWith: snap.lastStopReason)
                 } else if wantsIdleWatch {
@@ -2917,15 +3052,27 @@ final class SessionDetailViewModel {
                     if serverSaysLive { await reconcileAfterMissedLive() }
                     return
                 }
-            case .replay(let events):
-                if let live { for env in events { handle(event: env.event, live: live) } }
+            case .replay(let events, let upTo):
+                reattachDrops = 0
+                guard isTurnActive, let current = liveTurn else {
+                    // The turn it was to go on with was settled meanwhile.
+                    cursor.forget()
+                    stream.attach(subscriptionId: subscriptionID, connectionId: conn, sinceSeq: nil)
+                    continue
+                }
+                live = current
+                goOnWithTurn()
+                held += unfold(events, upTo: upTo)
             case .pong:
                 break
             case .frameCut:
                 noteCutFrame()
             case .event(let envelope):
-                // The attach snapshot always precedes events, so `live` is set by now.
-                if let live { handle(event: envelope.event, live: live) }
+                // The attach's answer always precedes events, so `live` is set by now.
+                if let live {
+                    cursor.took(eventAt: envelope.seq, of: conn)
+                    handle(event: envelope.event, live: live)
+                }
             case .detached(let reason):
                 // Once a turn is live, recover transient detaches silently (web
                 // parity); only `connection_gone` reconciles/fails. A reconnected
@@ -3006,28 +3153,21 @@ final class SessionDetailViewModel {
         return live
     }
 
+    /// What waits for the user is what `snap` says: an attach snapshot (or its
+    /// head) is the connection's authoritative state. A card another client
+    /// answered while this one was away must not stay, still actionable, and
+    /// one answered here must not come back with a snapshot made before that.
     private func restorePending(from snap: LiveSessionSnapshot) {
-        if let p = snap.pendingPermission {
-            if !answeredHere.contains(p.requestId) {
-                pendingPermission = PendingPermission(requestId: p.requestId, toolCall: p.toolCall, options: p.options)
-            }
-        } else if earlyConnection != nil {
-            // Shown ahead of the attach (`showWhatWaits`), and gone since.
+        if let p = snap.pendingPermission, !answeredHere.contains(p.requestId) {
+            pendingPermission = PendingPermission(requestId: p.requestId, toolCall: p.toolCall, options: p.options)
+        } else {
             pendingPermission = nil
         }
-        if let q = snap.pendingQuestion {
-            if !answeredHere.contains(q.questionId) {
-                pendingQuestion = PendingQuestion(questionId: q.questionId, questions: q.questions)
-            }
-        } else if earlyConnection != nil {
+        if let q = snap.pendingQuestion, !answeredHere.contains(q.questionId) {
+            pendingQuestion = PendingQuestion(questionId: q.questionId, questions: q.questions)
+        } else {
             pendingQuestion = nil
         }
-        // Set OR clear: the attach snapshot is the connection's authoritative
-        // pending state, so an approval that another client resolved while we were
-        // reconnecting must not leave a stale, still-actionable card behind
-        // (answering it would post a decision for an approval that no longer
-        // exists). The permission/question restores above deliberately keep their
-        // existing set-only behavior — changing those is out of scope here.
         if let p = snap.pendingPlanApproval, !answeredHere.contains(p.approvalId) {
             pendingPlanApproval = PendingPlanApproval(
                 approvalId: p.approvalId, toolCallId: p.toolCallId, planMarkdown: p.planMarkdown)
@@ -3051,8 +3191,9 @@ final class SessionDetailViewModel {
     // MARK: - Event → UI mapping
 
     private func handle(event: AcpEvent, live: LiveTurn) {
-        // Talk hears what the agent says as it streams.
-        defer { if !liveObservers.isEmpty { signalTalkLiveText(live) } }
+        // Talk hears what the agent says as it streams, and what a reconnect
+        // caught up with in one go.
+        defer { if !isReplaying, !liveObservers.isEmpty { signalTalkLiveText(live) } }
         switch event {
         case .contentDelta(let text, let parentToolUseId):
             live.appendText(text, subAgent: parentToolUseId)
@@ -3119,6 +3260,8 @@ final class SessionDetailViewModel {
         case .permissionRequest(let requestId, let toolCall, let options):
             // The agent paused for approval (incl. ExitPlanMode). Surface the card
             // above the compose bar; the turn stays in-flight until it's resolved.
+            // One answered here while the socket was away is not asked again.
+            guard !answeredHere.contains(requestId) else { break }
             pendingPermission = PendingPermission(requestId: requestId, toolCall: toolCall, options: options)
             requestScrollToBottom()
 
@@ -3128,6 +3271,7 @@ final class SessionDetailViewModel {
             if pendingPermission?.requestId == requestId { pendingPermission = nil }
 
         case .questionRequest(let questionId, let questions):
+            guard !answeredHere.contains(questionId) else { break }
             pendingQuestion = PendingQuestion(questionId: questionId, questions: questions)
             requestScrollToBottom()
 
@@ -3136,6 +3280,7 @@ final class SessionDetailViewModel {
 
         case .planApprovalRequest(let approvalId, let toolCallId, let planMarkdown):
             // Grok finished planning and is blocked until the user decides.
+            guard !answeredHere.contains(approvalId) else { break }
             pendingPlanApproval = PendingPlanApproval(
                 approvalId: approvalId, toolCallId: toolCallId, planMarkdown: planMarkdown)
             requestScrollToBottom()
@@ -3431,6 +3576,7 @@ final class SessionDetailViewModel {
         if let message { live.errorMessage = message }
         signalTalkTurnEnded(live, stopReason: "error")
         sendState = message.map { .error($0) } ?? .idle
+        cursor.forget()
         closeStream()
         // Keep the live turn on screen so the user sees partial output + error;
         // drop the placeholder only if it is completely empty and errorless.
@@ -3445,15 +3591,13 @@ final class SessionDetailViewModel {
 
     /// Restart stream recovery after the app returns to the foreground. iOS
     /// suspends the process on screen lock / app switch, which kills the event
-    /// socket, and the silent-reconnect backoff is a `Task.sleep` that makes no
-    /// progress while suspended — so a turn that was streaming comes back to a dead
-    /// socket having quietly spent its reconnect budget on attempts that never
-    /// reached the server. The reply then sits frozen mid-stream indefinitely with
-    /// no error, and only leaving and re-entering the session recovers it.
+    /// socket, and attempts make no progress while suspended — so a turn that was
+    /// streaming comes back to a dead socket. The reply would sit frozen
+    /// mid-stream, with no error, until something noticed.
     ///
     /// Re-attaching targets the SAME server-side ACP connection (it outlives the
-    /// WebSocket) and the fresh attach snapshot carries everything the agent
-    /// produced while we were away, so nothing is lost by reconnecting here.
+    /// WebSocket) and brings everything the agent produced while we were away, so
+    /// nothing is lost by reconnecting here, at once.
     ///
     /// No-op unless a turn is actually streaming: an idle screen has nothing to
     /// recover, and a session opened cold is already covered by `reattachIfLive`.
@@ -3463,35 +3607,32 @@ final class SessionDetailViewModel {
         // strand a turn whose prompt the server never received.
         guard readyContinuation == nil else { return }
         guard isInFlight, isTurnActive, let live = liveTurn, let conn = connectionID else { return }
-        // The attempts burned while suspended were never real attempts — give
-        // recovery its full allowance back, or a long stretch in the background
-        // leaves nothing left to reconnect with.
-        streamReconnects = 0
         // `liveTurnFromReattach` records which consumer owns this turn: it is true
         // only when `consumeReattach` built it from a snapshot. Routing back to the
         // same one keeps the transcript's in-flight suppression consistent.
-        reconnectStream(into: live, connectionID: conn, reason: nil, reattach: liveTurnFromReattach)
+        reconnectStream(into: live, connectionID: conn, reason: nil, reattach: liveTurnFromReattach,
+                        immediately: true)
     }
 
     /// Recover a dropped event socket mid-turn by re-opening it and re-attaching
     /// to the SAME server-side ACP connection — which outlives the WebSocket.
     /// Mirrors the web client, whose socket auto-reconnects and re-subscribes its
     /// live streams, so a transient network blip or a server socket recycle no
-    /// longer surfaces an error. Backs off between attempts.
+    /// longer surfaces an error.
     ///
     /// `reattach` selects the consumer: the send path (`consume`, feeding the
-    /// existing `live`) versus the cross-client reattach path (`consumeReattach`,
-    /// which rebuilds `live` from the fresh snapshot).
+    /// existing `live`) versus the cross-client reattach path (`consumeReattach`).
     ///
-    /// The network decides the pace (``StreamReconnect``): no attempt is made,
-    /// or counted, while the phone has none, and one goes the moment it is
-    /// back; after the budget the server is asked once whether the turn
-    /// ended, and the socket keeps trying every 30 s while the screen is
-    /// open, so a turn on screen outlives a dead zone of any length.
+    /// The network decides the pace (``StreamReconnect``): no attempt is made
+    /// while the phone has none, and one goes the moment it is back; otherwise
+    /// one goes at once, and the stream overlaps the next ones by itself until
+    /// something answers, so a turn on screen outlives a dead zone of any
+    /// length. `immediately`: something changed for the better, so the fast
+    /// phase begins again.
     private func reconnectStream(into live: LiveTurn, connectionID conn: String, reason: String?,
                                  reattach: Bool = false, immediately: Bool = false) {
         guard liveTurn === live, isTurnActive else { return }
-        closeStream()              // drop the dead socket (also bumps the generation)
+        closeStream(recovering: true)   // drop the dead socket (also bumps the generation)
         streamGeneration &+= 1
         let generation = streamGeneration
         // A quiet "connecting" indicator, not a hard error.
@@ -3499,48 +3640,87 @@ final class SessionDetailViewModel {
         linkStatus?.setStream(ObjectIdentifier(self), down: true)
         pendingReconnect = (live, conn, reattach)
         // No network: `connectivityChanged` sends this one when it is back.
-        guard connectivity.isOnline else { return }
-        // The server doesn't answer: no socket until it does (it is probed
-        // every few seconds meanwhile), then one at once. Not an attempt.
-        if let reachability, reachability.verdict == .unreachable {
-            reconnectWhenServerAnswers(reachability)
+        guard connectivity.isOnline else {
+            outageCheckTask?.cancel()
+            outageCheckTask = nil
             return
         }
-        streamReconnects += 1
-        let step = StreamReconnect.step(attempt: streamReconnects, immediately: immediately, timing: reconnectTiming)
+        askServerDuringOutage(live: live, connectionID: conn)
+        if let reachability, reachability.verdict == .unreachable { retryWhenServerAnswers(reachability) }
+        let now = SystemLivenessClock.shared.now
+        if immediately { retryPace.restart(at: now) }
+        // A socket that opens and drops again and again waits its turn.
+        let wait = retryPace.nextAttempt(now: now) - now
+        guard wait > 0 else {
+            openReconnect(into: live, connectionID: conn, reattach: reattach, generation: generation)
+            return
+        }
         reconnectTask = Task { [weak self] in
-            var delay = Duration.zero
-            switch step {
-            case .wait(let wait):
-                delay = wait
-            case .checkServerThenWait(let wait):
-                // The reply may have landed while the socket was down, or the
-                // server may have let the connection go.
-                guard let model = self else { return }
-                if await model.settleAfterLongOutage(live: live, connectionID: conn) { return }
-                delay = wait
-            }
-            if delay > .zero { try? await Task.sleep(for: delay) }
-            guard let self, !Task.isCancelled,
-                  self.liveTurn === live, self.isTurnActive,
-                  generation == self.streamGeneration else { return }
-            // The network went while this waited: no attempt until it is back.
-            guard self.connectivity.isOnline else {
-                self.streamReconnects -= 1
-                return
-            }
-            self.pendingReconnect = nil
-            let newStream = self.makeEventStream()
-            self.stream = newStream
-            newStream.start()
-            self.consumerTask = Task { [weak self] in
-                if reattach {
-                    await self?.consumeReattach(stream: newStream, connectionID: conn, generation: generation)
-                } else {
-                    await self?.consume(stream: newStream, connectionID: conn, live: live, generation: generation)
-                }
+            try? await Task.sleep(for: .seconds(wait))
+            guard let self, !Task.isCancelled, generation == self.streamGeneration else { return }
+            self.reconnectTask = nil
+            self.openReconnect(into: live, connectionID: conn, reattach: reattach, generation: generation)
+        }
+    }
+
+    private func openReconnect(into live: LiveTurn, connectionID conn: String, reattach: Bool, generation: Int) {
+        guard liveTurn === live, isTurnActive else { return }
+        let newStream = openEventStream(retrying: true)
+        consumerTask = Task { [weak self] in
+            if reattach {
+                await self?.consumeReattach(stream: newStream, connectionID: conn, generation: generation)
+            } else {
+                await self?.consume(stream: newStream, connectionID: conn, live: live, generation: generation)
             }
         }
+    }
+
+    /// The server confirmed an attach: the outage is over.
+    private func socketIsBack() {
+        retryPace.recovered()
+        pendingReconnect = nil
+        outageCheckTask?.cancel()
+        outageCheckTask = nil
+        reachableWaitTask?.cancel()
+        reachableWaitTask = nil
+        linkStatus?.setStream(ObjectIdentifier(self), down: false)
+    }
+
+    /// While the turn's socket stays away, ask the server over HTTP now and
+    /// then whether the turn ended.
+    private func askServerDuringOutage(live: LiveTurn, connectionID conn: String) {
+        guard outageCheckTask == nil else { return }
+        let timing = reconnectTiming
+        outageCheckTask = Task { [weak self] in
+            var wait = timing.askServerAfter
+            while true {
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled, let self else { return }
+                // One known not to answer isn't asked: the socket comes first.
+                if self.reachability?.verdict == .unreachable { continue }
+                if await self.settleAfterLongOutage(live: live, connectionID: conn) { return }
+                wait = timing.askServerEvery
+            }
+        }
+    }
+
+    /// Something changed for the better: a lost socket makes an attempt at
+    /// once, in the fast phase again. After a change of network
+    /// (`networkChanged`) an open one is checked at once: a tunnelled
+    /// connection often survives a switch from Wi-Fi to LTE, so it isn't
+    /// dropped outright.
+    private func trySocketNow(networkChanged: Bool) {
+        if let pending = pendingReconnect, stream == nil {
+            reconnectStream(into: pending.live, connectionID: pending.conn, reason: nil,
+                            reattach: pending.reattach, immediately: true)
+            return
+        }
+        if pendingReconnect != nil || (isIdleWatching && !idleWatchAttached) {
+            let now = SystemLivenessClock.shared.now
+            retryPace.restart(at: now)
+            retryPace.attempted(at: now)
+        }
+        if networkChanged { stream?.checkLink() } else { stream?.tryNow() }
     }
 
     /// A reconnect found no turn running on the connection while this screen
@@ -3575,6 +3755,7 @@ final class SessionDetailViewModel {
             case .ended?:
                 // How it ended is the server's word, when it has one (an output
                 // limit keeps its notice through the reconnect).
+                self.cursor.forget()
                 self.finalize(live: live, stopReason: "end_turn", endedWith: endedWith)
             case .connectionDown?, nil:
                 await self.reconcileOrFail(live: live, reason: nil)
@@ -3588,7 +3769,13 @@ final class SessionDetailViewModel {
     /// lifetime (the dead socket also blocked every later reattach).
     private func retryReattachAfterDrop(serverSaysLive: Bool) {
         closeStream()
-        guard liveTurn == nil, reattachDrops < Self.maxReattachDrops else { return }
+        guard liveTurn == nil else { return }
+        guard reattachDrops < Self.maxReattachDrops else {
+            // The socket this screen keeps for the next message finds the
+            // running turn too, and doesn't give up.
+            scheduleIdleWatch(after: .seconds(5))
+            return
+        }
         reattachDrops += 1
         let delay = 0.5 * pow(2.0, Double(reattachDrops - 1))
         reattachRetryTask?.cancel()
@@ -3606,7 +3793,6 @@ final class SessionDetailViewModel {
     /// error — and even then the partial streamed output stays on screen.
     private func reconcileOrFail(live: LiveTurn, reason: String?) async {
         guard liveTurn === live, isTurnActive else { return }
-        streamReconnects = 0
         // A gone connection's runs and jobs will never report again: the
         // transcript's cards take over.
         if reason == "connection_gone" { liveToolCards.removeAll() }
@@ -3644,6 +3830,7 @@ final class SessionDetailViewModel {
         retireSettledNotes()
         awaitingBackground = false
         backgroundOutstanding = 0
+        cursor.forget()
         closeStream()
         requestScrollToBottom()
         // The turn is over: what waited for its end goes now.
@@ -3652,17 +3839,20 @@ final class SessionDetailViewModel {
         return true
     }
 
-    /// The socket hasn't come back within its budget. The turn may have ended
+    /// The socket has been away for a while. The turn may have ended
     /// meanwhile: its reply is adopted if the transcript has it, and a turn
     /// the server says ended is settled. A server that says the connection is
     /// down or gone fails the turn, as before. One that can't be reached, or
     /// still runs the turn, keeps it on screen while the socket goes on
-    /// trying. Returns whether the turn is settled (or this screen moved on).
+    /// trying. Returns whether the turn is settled (or this screen moved on,
+    /// or its socket is back, which ends the calling task).
     private func settleAfterLongOutage(live: LiveTurn, connectionID conn: String) async -> Bool {
-        guard let landed = await adoptReplyIfLanded(live: live) else {
+        // Attempts go on meanwhile and one may be about to attach, so a reply
+        // that is still being written must not be taken for the whole one.
+        guard let landed = await adoptReplyIfLanded(live: live, onlyIfEnded: true) else {
             return Task.isCancelled || !(liveTurn === live && isTurnActive)
         }
-        if landed { return true }
+        if landed || Task.isCancelled { return true }
         let snap: LiveSessionSnapshot?
         do {
             snap = try await client.liveSessionSnapshot(connectionId: conn)
@@ -3674,6 +3864,7 @@ final class SessionDetailViewModel {
         case .running?, .starting?:
             return false
         case .ended?:
+            cursor.forget()
             finalize(live: live, stopReason: "end_turn", endedWith: snap?.lastStopReason)
             return true
         case .connectionDown?, nil:
@@ -3690,16 +3881,15 @@ final class SessionDetailViewModel {
             return
         case .snapshot, .replay:
             stream.setStreaming(true)
-            linkStatus?.setStream(ObjectIdentifier(self), down: false)
+            socketIsBack()
         default:
             break
         }
         lastSyncedAt = Date()
     }
 
-    /// The network changed: a socket waiting for it goes at once, and an
-    /// open one is checked within a few seconds (a tunnelled connection often
-    /// survives a switch from Wi-Fi to LTE, so it isn't dropped outright).
+    /// The network changed: a socket waiting for it goes at once, and an open
+    /// one is checked (``trySocketNow(networkChanged:)``).
     private func connectivityChanged(_ event: ConnectivityMonitor.Event) {
         // Whether the server answers is a question for the new path.
         if event != .wentOffline { reachability?.networkChanged() }
@@ -3707,19 +3897,24 @@ final class SessionDetailViewModel {
         case .cameOnline:
             // An update that failed for the network goes again by itself.
             if !isSuspended, case .failed = freshness { retryUpdate() }
-            if let pending = pendingReconnect {
-                reconnectStream(into: pending.live, connectionID: pending.conn, reason: nil,
-                                reattach: pending.reattach, immediately: true)
-            } else if stream == nil, wantsIdleWatch {
+            if stream == nil, pendingReconnect == nil, wantsIdleWatch {
                 // The idle watch waits for the network: open it now.
+                retryPace.restart(at: SystemLivenessClock.shared.now)
                 scheduleIdleWatch(after: .zero)
             } else {
-                stream?.checkLink()
+                trySocketNow(networkChanged: true)
             }
         case .pathChanged:
-            stream?.checkLink()
+            trySocketNow(networkChanged: true)
         case .wentOffline:
-            break
+            // Attempts under way lead nowhere now: they go again when the
+            // network is back.
+            if let pending = pendingReconnect {
+                reconnectStream(into: pending.live, connectionID: pending.conn, reason: nil,
+                                reattach: pending.reattach)
+            } else if isIdleWatching, !idleWatchAttached {
+                closeStream()
+            }
         }
     }
 
@@ -3746,19 +3941,19 @@ final class SessionDetailViewModel {
         guard let reachability else { return }
         let unreachable = reachability.verdict == .unreachable
         if serverUnreachable != unreachable { serverUnreachable = unreachable }
+        if unreachable, pendingReconnect != nil { retryWhenServerAnswers(reachability) }
         linkStatus?.setStream(ObjectIdentifier(unreachableLinkKey), down: unreachable && isOnScreen)
     }
 
-    /// The pending reconnect goes the moment the server answers again.
-    private func reconnectWhenServerAnswers(_ reachability: ServerReachability) {
+    /// Have the server probed while it doesn't answer, and make an attempt the
+    /// moment it does. The attempts at their own pace go on meanwhile.
+    private func retryWhenServerAnswers(_ reachability: ServerReachability) {
         guard reachableWaitTask == nil else { return }
         reachableWaitTask = Task { [weak self] in
             await reachability.waitUntilReachable()
             guard !Task.isCancelled, let self else { return }
             self.reachableWaitTask = nil
-            guard let pending = self.pendingReconnect else { return }
-            self.reconnectStream(into: pending.live, connectionID: pending.conn, reason: nil,
-                                 reattach: pending.reattach, immediately: true)
+            if self.pendingReconnect != nil { self.trySocketNow(networkChanged: false) }
         }
     }
 
@@ -3800,6 +3995,17 @@ final class SessionDetailViewModel {
                 try? await Task.sleep(for: pause)
             }
         }
+    }
+
+    /// A large snapshot is on its way, and this is what waits in it: show that
+    /// before the rest is in. It is as of the attach, so it is later than any
+    /// early read, and the snapshot after it has the last word.
+    private func showWhatWaits(in head: LiveSessionSnapshot, connectionID conn: String) {
+        // A send's own attach: the turn hasn't begun, and nothing waits for it.
+        guard readyContinuation == nil, !promptInFlight else { return }
+        attachSnapshots += 1
+        earlyConnection = conn
+        restorePending(from: head)
     }
 
     /// Show what an early read found. Returns when to look again, or nil when
@@ -4663,15 +4869,14 @@ final class SessionDetailViewModel {
                            connectionID conn: String) -> IdleWatchStep {
         switch frame {
         case .ready:
-            stream.attach(subscriptionId: subscriptionID, connectionId: conn, sinceSeq: nil)
+            stream.attach(subscriptionId: subscriptionID, connectionId: conn, sinceSeq: cursor.position(in: conn))
+            return .keep
+        case .snapshotHead(let head):
+            showWhatWaits(in: head, connectionID: conn)
             return .keep
         case .snapshot(let snap):
-            streamReconnects = 0
-            reattachDrops = 0
-            idleWatchDrops = 0
-            watchSnapshotRequested = false
-            idleWatchAttached = true
-            idleWatchConnection = conn
+            watchIsAttached(to: conn)
+            cursor.took(snapshotAt: snap.eventSeq, of: conn)
             applyLiveSignals(from: snap)
             guard let rebuilt = buildLiveTurn(from: snap) else {
                 noteLastStop(from: snap)
@@ -4682,9 +4887,16 @@ final class SessionDetailViewModel {
             idleWatchGeneration = nil
             adoptAttachedTurn(rebuilt, from: snap)
             return .adopt(rebuilt)
-        case .replay, .pong, .frameCut:
+        case .replay:
+            // What was missed follows, event by event; a turn among it asks
+            // for its snapshot like one that starts now.
+            watchIsAttached(to: conn)
+            stream.setStreaming(false)
+            return .keep
+        case .pong, .frameCut:
             return .keep
         case .event(let envelope):
+            cursor.took(eventAt: envelope.seq, of: conn)
             idleWatchEvent(envelope.event, stream: stream, connectionID: conn)
             return .keep
         case .detached(let reason):
@@ -4694,6 +4906,15 @@ final class SessionDetailViewModel {
             idleWatchLost(connectionGone: false)
             return .stop
         }
+    }
+
+    /// The server confirmed the attach of the idle watch.
+    private func watchIsAttached(to conn: String) {
+        reattachDrops = 0
+        idleWatchDrops = 0
+        watchSnapshotRequested = false
+        idleWatchAttached = true
+        idleWatchConnection = conn
     }
 
     private func idleWatchEvent(_ event: AcpEvent, stream: any SessionEventStream, connectionID conn: String) {
@@ -4732,18 +4953,34 @@ final class SessionDetailViewModel {
     private func requestWatchSnapshot(stream: any SessionEventStream, connectionID conn: String) {
         guard !watchSnapshotRequested else { return }
         watchSnapshotRequested = true
+        // The events until it comes belong to a turn that isn't on screen yet:
+        // if this socket goes first, the next one has to ask again.
+        cursor.forget()
         stream.attach(subscriptionId: subscriptionID, connectionId: conn, sinceSeq: nil)
     }
 
-    /// The watch's socket went: try again, sooner after a single drop.
+    /// The app is back in front: ask what the idle watch missed, if anything.
+    private func catchUpWatch(stream: any SessionEventStream, connectionID conn: String) {
+        guard !watchSnapshotRequested else { return }
+        watchSnapshotRequested = true
+        stream.attach(subscriptionId: subscriptionID, connectionId: conn, sinceSeq: cursor.position(in: conn))
+    }
+
+    /// The watch's socket went: open the next one at the pace of any lost
+    /// socket. A connection the server let go is looked for again after a
+    /// pause that grows.
     private func idleWatchLost(connectionGone: Bool) {
         closeStream()
-        if connectionGone {
-            connectionID = nil
-            // Its runs' and jobs' cards will never change again: the
-            // transcript's take over.
-            liveToolCards.removeAll()
+        guard connectionGone else {
+            let now = SystemLivenessClock.shared.now
+            scheduleIdleWatch(after: .seconds(retryPace.nextAttempt(now: now) - now))
+            return
         }
+        connectionID = nil
+        cursor.forget()
+        // Its runs' and jobs' cards will never change again: the
+        // transcript's take over.
+        liveToolCards.removeAll()
         idleWatchDrops += 1
         let seconds = min(30.0, pow(2.0, Double(min(idleWatchDrops, 6) - 1)))
         scheduleIdleWatch(after: .seconds(seconds))
@@ -4757,8 +4994,11 @@ final class SessionDetailViewModel {
         let reachability = self.reachability
         idleWatchTask = Task { [weak self] in
             if delay > .zero { try? await Task.sleep(for: delay) }
-            // No socket while the server doesn't answer: it opens when it does.
-            if let reachability, reachability.verdict == .unreachable { await reachability.waitUntilReachable() }
+            // Without a connection to attach to, the server has to be asked for
+            // it first: that waits until it answers. A socket tries by itself.
+            if self?.connectionID == nil, let reachability, reachability.verdict == .unreachable {
+                await reachability.waitUntilReachable()
+            }
             guard !Task.isCancelled, let self else { return }
             self.idleWatchTask = nil
             await self.startIdleWatch()
@@ -4775,7 +5015,8 @@ final class SessionDetailViewModel {
     /// Attach to the conversation's connection and watch it. Without a live
     /// connection there is nothing to watch; it looks again every 30 s.
     private func startIdleWatch() async {
-        guard canStartIdleWatch, let id = conversationID else { return }
+        // Without a network it waits: `connectivityChanged` opens it.
+        guard canStartIdleWatch, connectivity.isOnline, let id = conversationID else { return }
         let found: String?
         if let known = connectionID {
             found = known
@@ -4799,14 +5040,12 @@ final class SessionDetailViewModel {
         closeStream()
         streamGeneration &+= 1
         let generation = streamGeneration
-        let newStream = makeEventStream()
-        stream = newStream
         // Watching from the first frame: `.ready` attaches, and the snapshot
         // adopts a turn already running (or confirms the attach).
         idleWatchGeneration = generation
         idleWatchAttached = false
         idleWatchConnection = conn
-        newStream.start()
+        let newStream = openEventStream(retrying: true)
         consumerTask = Task { [weak self] in
             await self?.consumeReattach(stream: newStream, connectionID: conn, generation: generation)
         }
@@ -4898,6 +5137,7 @@ final class SessionDetailViewModel {
         sendState = .idle
         sendTask?.cancel()
         consumerTask?.cancel()
+        cursor.forget()
         closeStream()
         requestScrollToBottom()
         if let conn {
@@ -4908,7 +5148,9 @@ final class SessionDetailViewModel {
         scheduleIdleWatch(after: .seconds(1))
     }
 
-    private func closeStream() {
+    /// Let the socket go. `recovering`: only to open the next one for the same
+    /// turn, so the outage goes on.
+    private func closeStream(recovering: Bool = false) {
         // Supersede the current consumer so its imminent `.closed`/`.detached`
         // frame is ignored (it must not end a turn we are deliberately closing).
         streamGeneration &+= 1
@@ -4917,14 +5159,22 @@ final class SessionDetailViewModel {
         idleWatchConnection = nil
         sendHandoff = nil
         watchSnapshotRequested = false
+        isReplaying = false
+        snapshotLeftUnread = false
         resumeReady(throwing: CancellationError())
-        // Drop any pending silent reconnect — a deliberate close ends recovery.
         reconnectTask?.cancel()
         reconnectTask = nil
-        reachableWaitTask?.cancel()
-        reachableWaitTask = nil
-        pendingReconnect = nil
-        linkStatus?.setStream(ObjectIdentifier(self), down: false)
+        quietTurnTask?.cancel()
+        quietTurnTask = nil
+        // A deliberate close ends recovery.
+        if !recovering {
+            outageCheckTask?.cancel()
+            outageCheckTask = nil
+            reachableWaitTask?.cancel()
+            reachableWaitTask = nil
+            pendingReconnect = nil
+            linkStatus?.setStream(ObjectIdentifier(self), down: false)
+        }
         stream?.detach(subscriptionId: subscriptionID)
         stream?.close()
         stream = nil

@@ -1873,6 +1873,9 @@ path changed (still online, over another kind of interface).
 
 #### The event socket's pong deadline
 
+Replaced in 1.4.19 by a second socket next to a late one, see "Back in
+seconds after a lost line". As it was:
+
 `Networking/StreamLiveness.swift` (pure), driven by `EventStream`:
 
 - a ping after 5 s of quiet while a turn streams on screen, 12 s
@@ -1896,6 +1899,10 @@ Before 1.3.23 the ping had no deadline, so a half-open socket lived until
 TCP gave up.
 
 #### A running turn through a dead zone
+
+The pace and the overlapping attempts are new in 1.4.19, see "Back in seconds
+after a lost line". What stays: no attempt without a network, the server asked
+whether the turn ended, the turn kept on screen. As it was:
 
 `StreamReconnect` in `StreamRecovery.swift`, and `reconnectStream` in
 `SessionDetailViewModel`:
@@ -1929,8 +1936,7 @@ a server that stays away, a connection the server let go).
 
 #### Left for later phases
 
-- Resuming a stream from `sinceSeq` with a replay (Phase 2): a reconnect
-  is still a full attach snapshot.
+- Resuming a stream from `sinceSeq` with a replay (Phase 2): done in 1.4.19.
 - ETags in the pulse (Phase 2).
 - The server-identity check and the wipe rules: sign-out, a 401, 14 days
   without reaching the server (Phase 3).
@@ -1982,7 +1988,9 @@ a server that stays away, a connection the server let go).
   message bar while one waits to go again queues behind it, and the waiting
   one is tried at once. The capsule says "Reconnecting…", then "Offline",
   while the session screen's server is unreachable.
-- **The socket.** Idle pings every 12 s (5 s while a turn streams), pong
+- **The socket** (until 1.4.19: since then attempts go on at their own pace
+  while the server doesn't answer, and one goes at once when it does).
+  Idle pings every 12 s (5 s while a turn streams), pong
   floor 6 s, the late-pong probe is the server's shared one; the server
   pings every 30 s and closes a socket after 60 s of silence
   (`ws_liveness.rs`), so the two don't fight. A dropped socket opens no new
@@ -2005,6 +2013,100 @@ a server that stays away, a connection the server let go).
   the same id answered as a duplicate, the order of a message written
   meanwhile, failing at once, a dropped socket that waits for the server)
   and two cases in `DictationRefineTests`.
+
+### Back in seconds after a lost line (1.4.19)
+
+On mobile data far from the server (300 ms round trips, about 100 KB/s, over
+Tailscale) a session that lost its line came back after 10 to 35 s, and
+sometimes only after a minute. Three causes: a dead line was noticed late,
+one attempt was made at a time, and every reconnect downloaded the running
+turn again. `Networking/EventStream.swift`, `StreamLiveness.swift` and
+`SocketRace.swift` (both pure), `CompressedFrame.swift`, and the reconnect in
+`SessionDetailViewModel`. The server's side is codeg's `feat/fast-reconnect`;
+each part also works with a server that doesn't have it.
+
+- **Only what was missed.** `StreamCursor` keeps the last event the screen
+  took in. A reconnect attaches with `since_seq` and `catch_up: true`, and
+  the server answers with a `replay`: the events after that one, neighbouring
+  text joined, or none. They are taken in one by one as if they had just
+  arrived, on the same live turn, so an event that ends the turn, raises a
+  card or says one was answered does what it always does. The replay confirms
+  the attach as a snapshot does. The server sends a whole snapshot when it
+  can't say (too long ago, more than 256 KB), and so does an older one; the
+  turn is then rebuilt from it, as before. The position is forgotten whenever
+  the screen may miss something: a snapshot left unread because a prompt was
+  on its way, a cut frame, a turn settled from the transcript.
+- **Never twice.** `EventStream` counts the events of a connection it handed
+  on and drops any that comes again, whichever socket brings it.
+- **A snapshot is what waits.** A permission or question that a snapshot no
+  longer lists goes, as a plan approval already did, and one answered on this
+  phone doesn't come back with an older snapshot or a replay.
+- **A turn is not left working.** After a replay nothing says anew that the
+  turn still runs, so one that stays silent for 20 s is checked with the
+  server once.
+- **Compressed frames.** The socket offers `codeg-deflate`; frames over 4 KB
+  then come as binary messages, the zlib stream of the same JSON. The attach
+  also says `head_first`: a large snapshot's `snapshot_head` shows what waits
+  for you before the rest is in. It confirms nothing and moves no position.
+- **A second line instead of waiting.** A pong is due within
+  `clamp(2 × p95, 1.5 s, 4 s)`. A late one closes nothing: a second socket
+  opens next to the first (a third 1.5 s later if that one doesn't open),
+  attached from the last event handed on. Whichever *delivers* first stays,
+  the others are closed, and the screen notices nothing: no "connecting", no
+  new `.ready`. When no new socket opens within 6 s the stream ends and the
+  reconnect below takes over.
+- **A pong behind a large frame.** `URLSessionWebSocketTask` doesn't tell how
+  much of a frame has arrived (its byte counters stay 0 until the frame is
+  complete, measured), so a pong held up by a large frame looks like a dead
+  line. That is why being open wins nothing. The first socket keeps
+  receiving, and stays if its frame lands first; a wrong guess costs a
+  handshake and a small catch-up. While a whole snapshot is on its way
+  nothing counts as late: its head is due within 4 s, the rest within 10 s of
+  that. A server whose ready frame says nothing of itself is an older one,
+  which sends no head and doesn't compress: its answer has 15 s, so that it
+  isn't asked for the same megabyte twice.
+- **Overlapping attempts.** With a network and no socket an attempt goes at
+  once, then one every 1.5 s, three at a time (the second oldest gives way,
+  so there is a fresh one and one with time for a very slow line), and the
+  first to open wins (`StreamRetryPace`). After a minute every 5 s, after
+  five every 15 s. A new network and the app coming to the front begin the
+  fast phase again with an attempt at once; so does the server answering a
+  health request while no socket has opened. Without a network none is made.
+  After 20 s the server is asked over HTTP whether the turn ended, then every
+  minute. This holds for a turn on screen and for the socket kept between
+  turns.
+- **Pings.** After 3 s of quiet while a turn streams on screen, 8 s
+  otherwise, none while nobody sees or hears the session (`setWatched`).
+
+**Before and after.** Simulated: the old and the new `EventStream` and
+`ServerReachability` over TCP as it behaves on a lossy line (lost data sent
+again after 0.6, 1.2, 2.4 s, …, a connect after 1, 1, 1, 1, 1, 2, 4 s, …),
+300 ms round trip, 100 KB/s, a path monitor that sees nothing because the
+tunnel stays up, a turn whose snapshot is 1 MB (0.2 MB compressed). Median of
+eight starting moments, worst in brackets, until the reply moves again.
+
+| | Before | After | |
+|---|---|---|---|
+| Line stuck, server fine, a turn streaming | 35.7 s (36.0) | 5.4 s (5.6) | 6.6× |
+| Line stuck, server fine, idle on screen | 33.5 s (34.6) | 9.3 s (10.5) | 3.6× |
+| Outage of 5 s, from the network being back | 3.2 s (4.3) | 1.4 s (1.5) | 2.3× |
+| Outage of 20 s | 13.3 s (14.6) | 1.3 s (1.7) | 10× |
+| Outage of 60 s | 12.3 s (17.5) | 1.4 s (1.5) | 9× |
+| To catch up, nothing missed | 0.75 to 1 MB | 0.2 KB | |
+| To catch up, 100 events missed | 0.75 to 1 MB | 4 KB | |
+| To catch up, 2,000 events missed | 0.75 to 1 MB | 25 KB | |
+
+The 5 s outage is the one below 3×: the old socket often recovers by itself
+there, when TCP next sends what was lost, and three round trips (connect,
+upgrade, attach) take 0.9 s however soon they start. About 10 s of the old
+figures (but for that row) is the snapshot's download; without it the stuck
+line while streaming is 4.7× faster, the others 1.8 to 2.7×.
+
+**Tests.** `SocketRaceTests` (the pace, both races), `StreamLivenessTests`,
+`StreamSwitchTests` (`EventStream` over several sockets on a manual clock:
+the switch, a slow socket that stays, nothing twice, heads, compressed
+frames), `StreamCatchUpTests` (the session screen), `OfflineRecoveryTests`
+and `UnreachableServerTests`.
 
 ### Expired questions, paused and delivered sub-agents (1.3.24)
 

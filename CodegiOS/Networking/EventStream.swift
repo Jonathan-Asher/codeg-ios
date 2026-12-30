@@ -6,6 +6,11 @@ import Foundation
 /// Encode-only; snake_case wire keys are spelled explicitly (request encoder
 /// does not convert keys).
 enum WSClientMessage: Encodable, Sendable {
+    /// `sinceSeq`: the last event taken in. The server then sends what came
+    /// after it (`catch_up`: also when that is nothing, or a lot) rather than
+    /// a whole snapshot, if it still has those events. nil asks for the
+    /// snapshot, its head first (`head_first`). A server that knows neither
+    /// field ignores them.
     case attach(subscriptionId: String, connectionId: String, sinceSeq: UInt64?)
     case detach(subscriptionId: String)
     case ping
@@ -22,6 +27,8 @@ enum WSClientMessage: Encodable, Sendable {
         case subscriptionId = "subscription_id"
         case connectionId = "connection_id"
         case sinceSeq = "since_seq"
+        case catchUp = "catch_up"
+        case headFirst = "head_first"
         case visible, focused
         case idleSecs = "idle_secs"
         case conversationIds = "conversation_ids"
@@ -35,7 +42,12 @@ enum WSClientMessage: Encodable, Sendable {
             try c.encode("attach", forKey: .action)
             try c.encode(sub, forKey: .subscriptionId)
             try c.encode(conn, forKey: .connectionId)
-            try c.encodeIfPresent(since, forKey: .sinceSeq)
+            if let since {
+                try c.encode(since, forKey: .sinceSeq)
+                try c.encode(true, forKey: .catchUp)
+            }
+            // Also when catching up: the server may have to fall back on a snapshot.
+            try c.encode(true, forKey: .headFirst)
         case .detach(let sub):
             try c.encode("detach", forKey: .action)
             try c.encode(sub, forKey: .subscriptionId)
@@ -57,14 +69,18 @@ enum WSClientMessage: Encodable, Sendable {
 /// camelCase here.
 enum WSServerMessage: Decodable, Sendable {
     case snapshot(LiveSessionSnapshot)
-    case replay([EventEnvelope])
+    /// A large snapshot's short parts, ahead of it: what waits for the user.
+    case snapshotHead(LiveSessionSnapshot)
+    /// What came after the attach's `since_seq`, up to `high_water_seq`.
+    /// Empty when nothing did.
+    case replay([EventEnvelope], upTo: UInt64?)
     case event(EventEnvelope)
     case detached(reason: String)
     case pong
     case unknown
 
     private enum CodingKeys: String, CodingKey {
-        case type, snapshot, events, envelope, reason
+        case type, snapshot, events, envelope, reason, highWaterSeq
     }
 
     init(from decoder: Decoder) throws {
@@ -72,8 +88,14 @@ enum WSServerMessage: Decodable, Sendable {
         switch try c.decode(String.self, forKey: .type) {
         case "snapshot":
             self = .snapshot(try c.decode(LiveSessionSnapshot.self, forKey: .snapshot))
+        case "snapshot_head":
+            self = .snapshotHead(try c.decode(LiveSessionSnapshot.self, forKey: .snapshot))
         case "replay":
-            self = .replay(try c.decodeIfPresent([EventEnvelope].self, forKey: .events) ?? [])
+            // One event this build can't read is skipped, as a live one is:
+            // it must not cost the others, or the attach its answer.
+            let events = try c.decodeIfPresent([LenientEnvelope].self, forKey: .events) ?? []
+            self = .replay(events.compactMap(\.envelope),
+                           upTo: (try? c.decodeIfPresent(UInt64.self, forKey: .highWaterSeq)) ?? nil)
         case "event":
             self = .event(try c.decode(EventEnvelope.self, forKey: .envelope))
         case "detached":
@@ -84,6 +106,12 @@ enum WSServerMessage: Decodable, Sendable {
             self = .unknown
         }
     }
+}
+
+/// An event of a replay, or nil when it can't be read.
+private struct LenientEnvelope: Decodable {
+    let envelope: EventEnvelope?
+    init(from decoder: Decoder) { envelope = try? EventEnvelope(from: decoder) }
 }
 
 // MARK: - The socket under an EventStream
@@ -162,21 +190,37 @@ private final class DispatchLivenessTimer: LivenessTimer, @unchecked Sendable {
 
 // MARK: - EventStream
 
-/// A live WebSocket connection to `/ws/events`. Emits decoded frames on
-/// `frames`. Lifecycle: `start()` → await `.ready` → `attach(...)` → consume
-/// `.event` frames → `close()`. Reconnection is the caller's responsibility
-/// (Phase 1 reconnects by creating a fresh stream).
+/// A live connection to `/ws/events`. Emits decoded frames on `frames`.
+/// Lifecycle: `start()` → await `.ready` → `attach(...)` → consume `.event`
+/// frames → `close()`.
 ///
-/// The stream notices a dead socket by itself (see ``StreamLiveness``): no
-/// ready frame within 10 s of opening, or no pong to a ping within the
-/// deadline and no answer to a health request either, ends it with a
-/// `.closed` frame, as a socket error does. Every frame and pong also tells
-/// the server's ``ServerReachability`` that it answers.
+/// Underneath there is one socket, or for moments a few (``SocketRace``):
+///
+/// - **Opening.** Attempts overlap, about 1.5 s apart, and the first socket to
+///   be ready is the stream's. `start()` gives up after 10 s, or when every
+///   attempt failed; `start(retrying:)` goes on until something answers.
+/// - **A socket that owes an answer** (``StreamLiveness``) isn't closed: a
+///   second one is opened next to it, attached from the last event handed on,
+///   and whichever delivers first stays. When it is the new one, `frames`
+///   carries on with a `.replay` of what was missed (or a `.snapshot`, from a
+///   server that can't), and whoever reads it needs to know nothing of the
+///   change. A stream that isn't attached gets a second `.ready` instead.
+/// - **The end.** A socket error, or nothing answering, ends the stream with a
+///   `.closed` frame; opening another stream is then the caller's business.
+///
+/// An event is handed on once, whichever socket brought it. Every frame and
+/// pong also tells the server's ``ServerReachability`` that it answers.
 final class EventStream: @unchecked Sendable {
     enum Frame: Sendable {
         case ready
+        /// What waits for the user, ahead of a large snapshot: that snapshot
+        /// with its long parts empty. It confirms no attach.
+        case snapshotHead(LiveSessionSnapshot)
         case snapshot(LiveSessionSnapshot)
-        case replay([EventEnvelope])
+        /// The events after the attach's `sinceSeq`, in order, none when
+        /// nothing was missed; with them the stream is at `upTo`. Confirms the
+        /// attach as a snapshot does.
+        case replay([EventEnvelope], upTo: UInt64? = nil)
         case event(EventEnvelope)
         case detached(reason: String)
         case pong
@@ -190,9 +234,48 @@ final class EventStream: @unchecked Sendable {
     /// Why a socket the server stopped answering was closed.
     static let noAnswerReason = "The server stopped answering."
 
-    /// How the stream checks whether the server is there when a pong is late:
-    /// a health request over HTTP.
-    typealias Probe = @Sendable () async -> StreamLiveness.ProbeOutcome
+    /// Why a socket that sent something unreadable was closed.
+    static let unreadableReason = "The server sent a frame that could not be read."
+
+    /// What the health request over HTTP found.
+    enum ProbeOutcome: Equatable, Sendable {
+        case alive
+        case unauthorized
+        /// No answer, or a status that isn't success.
+        case unreachable
+    }
+
+    /// How the stream checks whether the server is there at all when no
+    /// socket answers: a health request over HTTP.
+    typealias Probe = @Sendable () async -> ProbeOutcome
+
+    /// One socket, and what is known of it once it is the stream's.
+    private final class Line {
+        /// Unlike that of any other socket the stream has open.
+        let id: Int
+        let socket: any EventSocket
+        // Guarded by the stream's lock.
+        var liveness: StreamLiveness
+        /// The server sends a large snapshot's head first, and compresses.
+        var sendsHeads = false
+
+        init(id: Int, socket: any EventSocket, liveness: StreamLiveness) {
+            self.id = id
+            self.socket = socket
+            self.liveness = liveness
+        }
+    }
+
+    /// What the stream is attached to, and how far it got: where a second
+    /// socket picks up. A stream carries one subscription at a time.
+    private struct Attachment {
+        let subscriptionId: String
+        let connectionId: String
+        /// It asked for a whole snapshot, and none has come yet.
+        var awaitsSnapshot: Bool
+        /// The last event of the connection handed on; nil when not known.
+        var seq: UInt64?
+    }
 
     let frames: AsyncStream<Frame>
     private let continuation: AsyncStream<Frame>.Continuation
@@ -206,10 +289,18 @@ final class EventStream: @unchecked Sendable {
     /// Told about every frame and pong: the server answers.
     private let reachability: ServerReachability?
     private let lock = NSLock()
-    private var socket: (any EventSocket)?
+    // Everything below is guarded by `lock`.
     private var isClosed = false
-    /// Guarded by `lock`.
-    private var liveness: StreamLiveness
+    /// The socket the stream runs over; nil while it opens.
+    private var current: Line?
+    /// The race under way (``SocketRace``), and the sockets it opened.
+    private var race: SocketRace?
+    private var contenders: [Line] = []
+    private var attachment: Attachment?
+    /// Why the last attempt failed.
+    private var lastFailure: String?
+    private var isStreaming = false
+    private var isWatched = true
     private var checkTimer: (any LivenessTimer)?
 
     /// Dedicated session for the long-lived event socket. `URLSession.shared`'s
@@ -220,7 +311,8 @@ final class EventStream: @unchecked Sendable {
     /// owns the pacing, so the socket must be allowed to sit idle indefinitely;
     /// genuine death is instead detected by the liveness checks (pings with a
     /// pong deadline). (The browser WebSocket the web client uses has no such
-    /// idle timeout — this brings parity.)
+    /// idle timeout — this brings parity.) WebSocket tasks don't count against
+    /// the session's connections per host, so a stuck one holds none back.
     static let streamSession: URLSession = {
         let cfg = URLSessionConfiguration.default
         cfg.timeoutIntervalForRequest = 604_800   // 7 days — effectively no idle timeout
@@ -272,7 +364,6 @@ final class EventStream: @unchecked Sendable {
         self.clock = clock
         self.probe = probe
         self.reachability = reachability
-        self.liveness = StreamLiveness(now: clock.now)
         var captured: AsyncStream<Frame>.Continuation!
         self.frames = AsyncStream(bufferingPolicy: .unbounded) { captured = $0 }
         self.continuation = captured
@@ -300,27 +391,58 @@ final class EventStream: @unchecked Sendable {
     /// `URLSessionWebSocketTask`, and the server shrinks bigger frames for it.
     static let maxFrameProtocol = "codeg-max-frame.\(maximumMessageSize)"
 
-    /// Everything the event socket offers when it connects.
+    /// Everything the event socket offers when it connects. The last says it
+    /// takes large frames compressed (``CompressedFrame``).
     static func protocols(token: String) -> [String] {
-        ["codeg-events", "codeg-token.\(base64URLNoPad(token))", iosClientProtocol, maxFrameProtocol]
+        ["codeg-events", "codeg-token.\(base64URLNoPad(token))", iosClientProtocol, maxFrameProtocol,
+         CompressedFrame.protocolName]
     }
 
-    func start() {
-        let newSocket = makeSocket(url, Self.protocols(token: token))
+    /// Open the stream. When no socket opens it ends with `.closed`.
+    func start() { open(retrying: nil) }
+
+    /// Open the stream however long that takes, at `pace`: it ends only once a
+    /// socket that opened is lost.
+    func start(retrying pace: StreamRetryPace) { open(retrying: pace) }
+
+    private func open(retrying pace: StreamRetryPace?) {
         lock.lock()
-        socket = newSocket
-        liveness.reset(now: clock.now)
+        guard !isClosed, race == nil, current == nil else { lock.unlock(); return }
+        race = SocketRace(.opening, now: clock.now, firstID: 0, retry: pace)
         lock.unlock()
-        newSocket.resume()
-        receiveLoop()
-        scheduleCheck()
+        runCheck()
     }
 
     func attach(subscriptionId: String, connectionId: String, sinceSeq: UInt64? = nil) {
-        send(.attach(subscriptionId: subscriptionId, connectionId: connectionId, sinceSeq: sinceSeq))
+        lock.lock()
+        // Attached again on a socket that works: events of the attach before may
+        // still be on their way, and the answer may bring them once more.
+        let handedOn = attachment?.connectionId == connectionId ? attachment?.seq : nil
+        let asked = Attachment(subscriptionId: subscriptionId, connectionId: connectionId,
+                               awaitsSnapshot: sinceSeq == nil, seq: sinceSeq ?? handedOn)
+        attachment = asked
+        // The socket that is late already has its answer awaited.
+        if race == nil, let line = current {
+            line.liveness.onAttach(now: clock.now, wholeSnapshot: sinceSeq == nil, sendsHeads: line.sendsHeads)
+        }
+        let ready = race?.attempts.filter { $0.heardAt != nil }.map(\.id) ?? []
+        let targets = [current].compactMap { $0 } + contenders.filter { ready.contains($0.id) }
+        lock.unlock()
+        for line in targets { send(Self.request(asked), on: line) }
+        scheduleCheck()
     }
 
-    func detach(subscriptionId: String) { send(.detach(subscriptionId: subscriptionId)) }
+    private static func request(_ attachment: Attachment) -> WSClientMessage {
+        .attach(subscriptionId: attachment.subscriptionId, connectionId: attachment.connectionId,
+                sinceSeq: attachment.awaitsSnapshot ? nil : attachment.seq)
+    }
+
+    func detach(subscriptionId: String) {
+        lock.lock()
+        if attachment?.subscriptionId == subscriptionId { attachment = nil }
+        lock.unlock()
+        send(.detach(subscriptionId: subscriptionId))
+    }
 
     func ping() { send(.ping) }
 
@@ -331,182 +453,125 @@ final class EventStream: @unchecked Sendable {
                        talking: talking))
     }
 
-    /// A turn streams on screen: ping after 5 s of quiet instead of 20 s.
+    /// A turn streams on screen: ping after 3 s of quiet instead of 8 s.
     func setStreaming(_ streaming: Bool) {
         lock.lock()
-        liveness.streaming = streaming
+        isStreaming = streaming
+        current?.liveness.attention = attention
         lock.unlock()
         scheduleCheck()
     }
 
-    /// The phone's network changed (Wi-Fi to LTE) or came back: the socket
-    /// must answer within 4 s, or it is closed at once (no probe), and the
-    /// caller opens a new one. Not dropped outright: a tunnelled connection
-    /// often survives the switch.
+    /// Whether anyone sees (or in Talk hears) what this stream brings. Without
+    /// anyone it sends no pings.
+    func setWatched(_ watched: Bool) {
+        lock.lock()
+        isWatched = watched
+        current?.liveness.attention = attention
+        lock.unlock()
+        scheduleCheck()
+    }
+
+    private var attention: StreamLiveness.Attention {
+        guard isWatched else { return .background }
+        return isStreaming ? .streaming : .onScreen
+    }
+
+    /// The phone's network changed (Wi-Fi to LTE) or came back, or the app came
+    /// to the front. An open socket is asked at once whether it still works, and gets a second one next to it
+    /// when it doesn't say so in time: a tunnelled connection often survives
+    /// the switch. A stream still opening makes an attempt at once.
     func checkLink() {
         lock.lock()
         guard !isClosed else { lock.unlock(); return }
-        let mustPing = liveness.onWake(now: clock.now)
-        let current = socket
+        let now = clock.now
+        race?.retryNow(now: now)
+        let line = current
+        let mustPing = line?.liveness.onWake(now: now) == true
         lock.unlock()
-        if mustPing { sendPing(current) }
-        scheduleCheck()
+        if mustPing, let line { sendPing(line) }
+        runCheck()
     }
 
-    func close() {
+    /// The server was heard from elsewhere: make an attempt at once, unless a
+    /// socket works or has just opened.
+    func tryNow() {
         lock.lock()
-        let alreadyClosed = isClosed
-        isClosed = true
-        let current = socket
-        checkTimer?.cancel()
-        checkTimer = nil
+        guard !isClosed, let race, !race.hasAnswered else { lock.unlock(); return }
+        self.race?.retryNow(now: clock.now)
         lock.unlock()
-        guard !alreadyClosed else { return }
-        ServerChangeFeed.shared.socketGone(ObjectIdentifier(self), baseURL: baseURL)
-        current?.cancel()
-        continuation.finish()
+        runCheck()
     }
+
+    func close() { end(.closedByCaller) }
 
     // MARK: - Private
 
     private func send(_ message: WSClientMessage) {
+        lock.lock(); let line = current; lock.unlock()
+        if let line { send(message, on: line) }
+    }
+
+    private func send(_ message: WSClientMessage, on line: Line) {
         guard let data = try? CodegJSON.encoder.encode(message),
               let text = String(data: data, encoding: .utf8) else { return }
-        lock.lock(); let current = socket; lock.unlock()
-        current?.send(text: text)
+        line.socket.send(text: text)
     }
 
-    private func receiveLoop() {
-        lock.lock(); let current = socket; lock.unlock()
-        current?.receive { [weak self] result in
-            guard let self else { return }
-            switch result {
-            case .failure(let error):
-                self.finish(reason: error.localizedDescription)
-            case .success(let message):
-                self.lock.lock()
-                let closed = self.isClosed
-                if !closed { self.liveness.onInbound(now: self.clock.now, isPong: false) }
-                self.lock.unlock()
-                self.reachability?.noteAnswer()
-                self.handle(message)
-                if !closed { self.receiveLoop() }
-            }
-        }
+    private enum End {
+        case closedByCaller
+        /// The reader is told, with why.
+        case lost(String)
     }
 
-    private func finish(reason: String?) {
+    /// End the stream: every socket goes.
+    private func end(_ end: End) {
         lock.lock()
-        let already = isClosed
+        guard !isClosed else { lock.unlock(); return }
         isClosed = true
+        let lines = [current].compactMap { $0 } + contenders
+        current = nil
+        contenders = []
+        race = nil
         checkTimer?.cancel()
         checkTimer = nil
         lock.unlock()
-        guard !already else { return }
         ServerChangeFeed.shared.socketGone(ObjectIdentifier(self), baseURL: baseURL)
-        continuation.yield(.closed(reason: reason))
+        if case .lost(let reason) = end { continuation.yield(.closed(reason: reason)) }
         continuation.finish()
+        for line in lines { line.socket.cancel() }
     }
 
-    /// The socket is dead: report it, then let it go.
-    private func die(reason: String) {
-        lock.lock(); let current = socket; lock.unlock()
-        finish(reason: reason)
-        current?.cancel()
-    }
+    // MARK: - What the sockets bring
 
-    // MARK: - Liveness
-
-    /// Arm the check timer for when ``StreamLiveness`` next needs a look.
-    /// Frames arriving in between need no new timer: a check that comes too
-    /// early only waits again.
-    private func scheduleCheck() {
-        lock.lock()
-        defer { lock.unlock() }
-        guard !isClosed else { return }
-        checkTimer?.cancel()
-        let delay = liveness.nextCheckAt() - clock.now
-        checkTimer = clock.schedule(after: max(0, delay)) { [weak self] in self?.runCheck() }
-    }
-
-    private func runCheck() {
-        lock.lock()
-        guard !isClosed else { lock.unlock(); return }
-        let now = clock.now
-        let action = liveness.onCheck(now: now)
-        let current = socket
-        lock.unlock()
-        switch action {
-        case .wait:
-            scheduleCheck()
-        case .ping:
-            sendPing(current)
-            scheduleCheck()
-        case .probe:
-            runProbe(startedAt: now)
-            scheduleCheck()
-        case .dead:
-            die(reason: Self.noAnswerReason)
-        }
-    }
-
-    /// Send a WebSocket ping. Its pong settles the check; an error means the
-    /// socket is gone.
-    private func sendPing(_ target: (any EventSocket)?) {
-        target?.sendPing { [weak self] error in
+    private func receive(on line: Line) {
+        line.socket.receive { [weak self] result in
             guard let self else { return }
-            if let error {
-                self.die(reason: error.localizedDescription)
-                return
+            switch result {
+            case .failure(let error):
+                self.lost(line, reason: error.localizedDescription)
+            case .success(let message):
+                if self.take(message, from: line) { self.receive(on: line) }
             }
-            self.lock.lock()
-            if !self.isClosed { self.liveness.onInbound(now: self.clock.now, isPong: true) }
-            self.lock.unlock()
-            self.reachability?.noteAnswer()
         }
     }
 
-    /// A pong is overdue: ask the server over HTTP whether it is there.
-    private func runProbe(startedAt: TimeInterval) {
-        let probe = self.probe
-        Task { [weak self] in
-            let outcome = await probe()
-            self?.probeSettled(outcome, startedAt: startedAt)
+    /// Take in one message. Returns whether its socket is still in use.
+    private func take(_ message: URLSessionWebSocketTask.Message, from line: Line) -> Bool {
+        guard let data = Self.text(of: message) else {
+            lost(line, reason: Self.unreadableReason)
+            return false
         }
-    }
-
-    private func probeSettled(_ outcome: StreamLiveness.ProbeOutcome, startedAt: TimeInterval) {
-        lock.lock()
-        guard !isClosed else { lock.unlock(); return }
-        let now = clock.now
-        let verdict = liveness.onProbeResult(now: now, outcome: outcome, elapsed: now - startedAt)
-        let current = socket
-        lock.unlock()
-        switch verdict {
-        case .extend:
-            // A write is what makes a dead connection fail fast.
-            sendPing(current)
-            scheduleCheck()
-        case .dead:
-            die(reason: Self.noAnswerReason)
-        case .ignored:
-            break
-        }
-    }
-
-    private func handle(_ message: URLSessionWebSocketTask.Message) {
-        let data: Data
-        switch message {
-        case .string(let s): data = Data(s.utf8)
-        case .data(let d): data = d
-        @unknown default: return
-        }
-        decode(data)
-    }
-
-    private func decode(_ data: Data) {
+        guard heard(from: line, isPong: false) else { return false }
         let routed = Self.route(data)
-        if let global = routed.global {
+        if case .ready? = routed.frames.first, Self.isDetailedReady(data) {
+            lock.lock()
+            line.sendsHeads = true
+            lock.unlock()
+        }
+        // A contender's app-wide events come on the current socket too, or
+        // count as missed once it wins (see `hand`).
+        if let global = routed.global, isCurrent(line) {
             // What the lists show may have changed (see ``ServerChangeFeed``).
             ServerChangeFeed.shared.received(channel: global.channel, from: baseURL)
             if let handler = Self.globalEventHandler(for: global.channel) {
@@ -514,9 +579,273 @@ final class EventStream: @unchecked Sendable {
             }
         }
         for frame in routed.frames {
-            // From here the server's app-wide events reach this socket.
-            if case .ready = frame { ServerChangeFeed.shared.socketReady(ObjectIdentifier(self), baseURL: baseURL) }
-            continuation.yield(frame)
+            guard hand(frame, from: line) else { return false }
+        }
+        return true
+    }
+
+    private func isCurrent(_ line: Line) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return current === line
+    }
+
+    /// `line` said something. The current socket thereby settles what it owed,
+    /// and a race next to it is over. Returns whether `line` is still in use.
+    private func heard(from line: Line, isPong: Bool) -> Bool {
+        lock.lock()
+        guard !isClosed, current === line || contenders.contains(where: { $0 === line }) else {
+            lock.unlock()
+            return false
+        }
+        guard current === line else {
+            lock.unlock()
+            reachability?.noteAnswer()
+            return true
+        }
+        line.liveness.onInbound(now: clock.now, isPong: isPong)
+        let beaten = contenders
+        let raceIsOver = race != nil
+        contenders = []
+        race = nil
+        lock.unlock()
+        for contender in beaten { contender.socket.cancel() }
+        if raceIsOver { scheduleCheck() }
+        reachability?.noteAnswer()
+        return true
+    }
+
+    /// Hand `frame` on, if it comes from the current socket or makes its
+    /// socket the current one. Returns whether `line` is still in use.
+    private func hand(_ frame: Frame, from line: Line) -> Bool {
+        lock.lock()
+        let isContender = contenders.contains { $0 === line }
+        guard !isClosed, current === line || isContender else { lock.unlock(); return false }
+        if isContender {
+            switch frame {
+            case .ready:
+                // Next to a socket that owes an answer, being open wins
+                // nothing: it is asked the same, and the first answer does.
+                if race?.occasion == .beside, let attachment {
+                    race?.heard(line.id, now: clock.now, patience: line.sendsHeads
+                        ? StreamLiveness.headPatience : StreamLiveness.olderServerPatience)
+                    lock.unlock()
+                    send(Self.request(attachment), on: line)
+                    scheduleCheck()
+                    return true
+                }
+            case .snapshotHead:
+                race?.heard(line.id, now: clock.now, patience: StreamLiveness.snapshotPatience)
+                lock.unlock()
+                continuation.yield(frame)
+                scheduleCheck()
+                return true
+            case .snapshot, .replay, .detached:
+                break
+            case .event, .pong, .frameCut, .closed:
+                lock.unlock()
+                return true
+            }
+        }
+        let replaces = isContender && race?.occasion == .beside
+        let beaten = isContender ? win(line) : []
+        if case .snapshotHead = frame { line.liveness.onSnapshotHead(now: clock.now) }
+        let handed = counted(frame)
+        lock.unlock()
+        for loser in beaten { loser.socket.cancel() }
+        if isContender { scheduleCheck() }
+        if replaces {
+            // The lists may have changed while neither socket brought anything.
+            ServerChangeFeed.shared.socketGone(ObjectIdentifier(self), baseURL: baseURL)
+            ServerChangeFeed.shared.socketReady(ObjectIdentifier(self), baseURL: baseURL)
+        }
+        // From here the server's app-wide events reach this socket.
+        if case .ready = frame { ServerChangeFeed.shared.socketReady(ObjectIdentifier(self), baseURL: baseURL) }
+        if let handed { continuation.yield(handed) }
+        return true
+    }
+
+    /// `line` is the stream's socket from here on. Returns the others, to be
+    /// closed. Called with the lock held.
+    private func win(_ line: Line) -> [Line] {
+        let beaten = [current].compactMap { $0 } + contenders.filter { $0 !== line }
+        line.liveness = StreamLiveness(now: clock.now, samples: current?.liveness.samples ?? [], attention: attention)
+        current = line
+        contenders = []
+        race = nil
+        lastFailure = nil
+        return beaten
+    }
+
+    /// Keep count of the events handed on. Returns what to hand on of `frame`:
+    /// an event already handed on is not handed on again. Called with the lock
+    /// held.
+    private func counted(_ frame: Frame) -> Frame? {
+        guard var known = attachment else { return frame }
+        defer { attachment = known }
+        /// Whether to hand `event` on; it is then the last one that was.
+        func isNew(_ event: EventEnvelope) -> Bool {
+            guard event.seq > 0, event.connectionId == known.connectionId else { return true }
+            if let seen = known.seq, event.seq <= seen { return false }
+            known.seq = event.seq
+            return true
+        }
+        switch frame {
+        case .snapshot(let snapshot):
+            known.awaitsSnapshot = false
+            known.seq = snapshot.eventSeq
+        case .replay(let events, let upTo):
+            known.awaitsSnapshot = false
+            let missed = events.filter(isNew)
+            if let upTo, upTo > (known.seq ?? 0) { known.seq = upTo }
+            return .replay(missed, upTo: upTo)
+        case .event(let envelope):
+            if !isNew(envelope) { return nil }
+        default:
+            break
+        }
+        return frame
+    }
+
+    /// `line` failed. The stream ends with its current socket, unless a new one
+    /// is already on its way.
+    private func lost(_ line: Line, reason: String) {
+        lock.lock()
+        guard !isClosed else { lock.unlock(); return }
+        if current === line {
+            guard !contenders.isEmpty else {
+                lock.unlock()
+                end(.lost(reason))
+                return
+            }
+            current = nil
+        } else if let index = contenders.firstIndex(where: { $0 === line }) {
+            contenders.remove(at: index)
+            race?.failed(line.id)
+        } else {
+            lock.unlock()
+            return
+        }
+        lastFailure = reason
+        lock.unlock()
+        line.socket.cancel()
+        runCheck()
+    }
+
+    // MARK: - Liveness
+
+    /// Arm the check timer for when the rules next need a look. Frames
+    /// arriving in between need no new timer: a check that comes too early
+    /// only waits again.
+    private func scheduleCheck() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !isClosed else { return }
+        checkTimer?.cancel()
+        checkTimer = nil
+        let at = race?.nextCheckAt() ?? current?.liveness.nextCheckAt() ?? .infinity
+        guard at < .infinity else { return }
+        checkTimer = clock.schedule(after: max(0, at - clock.now)) { [weak self] in self?.runCheck() }
+    }
+
+    /// Do what the rules say is due.
+    private func runCheck() {
+        while step() {}
+        scheduleCheck()
+    }
+
+    /// One thing that is due. Returns false when nothing is.
+    private func step() -> Bool {
+        lock.lock()
+        guard !isClosed else { lock.unlock(); return false }
+        let now = clock.now
+        guard race != nil else {
+            guard let line = current else { lock.unlock(); return false }
+            switch line.liveness.onCheck(now: now) {
+            case .wait:
+                lock.unlock()
+                return false
+            case .ping:
+                lock.unlock()
+                sendPing(line)
+            case .late:
+                race = SocketRace(.beside, now: now, firstID: line.id + 1)
+                lock.unlock()
+            }
+            return true
+        }
+        switch race?.next(now: now) ?? .wait {
+        case .wait:
+            lock.unlock()
+            return false
+        case .open(let id, let dropping):
+            let dropped = takeContenders(dropping)
+            let line = Line(id: id, socket: makeSocket(url, Self.protocols(token: token)),
+                            liveness: StreamLiveness(now: now))
+            contenders.append(line)
+            lock.unlock()
+            for contender in dropped { contender.socket.cancel() }
+            line.socket.resume()
+            receive(on: line)
+        case .drop(let ids):
+            let dropped = takeContenders(ids)
+            lock.unlock()
+            for contender in dropped { contender.socket.cancel() }
+        case .probe:
+            lock.unlock()
+            runProbe()
+        case .giveUp:
+            let reason = contenders.isEmpty && current == nil ? lastFailure : nil
+            lock.unlock()
+            end(.lost(reason ?? Self.noAnswerReason))
+            return false
+        }
+        return true
+    }
+
+    /// Take the sockets with these ids out of the race. Called with the lock
+    /// held.
+    private func takeContenders(_ ids: [Int]) -> [Line] {
+        let taken = contenders.filter { ids.contains($0.id) }
+        contenders.removeAll { ids.contains($0.id) }
+        return taken
+    }
+
+    /// Send a WebSocket ping. Its pong settles what the socket owed; an error
+    /// means the socket is gone.
+    private func sendPing(_ line: Line) {
+        line.socket.sendPing { [weak self] error in
+            guard let self else { return }
+            if let error {
+                self.lost(line, reason: error.localizedDescription)
+            } else {
+                _ = self.heard(from: line, isPong: true)
+            }
+        }
+    }
+
+    /// No socket answers: ask the server over HTTP whether it is there. What
+    /// it finds counts for the whole app; here it only ends a wait for nothing.
+    private func runProbe() {
+        let probe = self.probe
+        Task { [weak self] in
+            let outcome = await probe()
+            if outcome != .alive { self?.serverIsUnreachable() }
+        }
+    }
+
+    private func serverIsUnreachable() {
+        lock.lock()
+        let isOver = race?.endsWhenUnreachable == true
+        lock.unlock()
+        if isOver { end(.lost(Self.noAnswerReason)) }
+    }
+
+    /// The JSON text of a message: as it came, or unpacked.
+    private static func text(of message: URLSessionWebSocketTask.Message) -> Data? {
+        switch message {
+        case .string(let s): return Data(s.utf8)
+        case .data(let d): return CompressedFrame.inflate(d, limit: maximumMessageSize)
+        @unknown default: return nil
         }
     }
 
@@ -559,6 +888,14 @@ final class EventStream: @unchecked Sendable {
         return storedHandlers[channel]
     }
 
+    /// Whether a ready frame says something of its server
+    /// (`{"instance", "seq", "resumed"}`; null before): such a server sends a
+    /// large snapshot's head first.
+    static func isDetailedReady(_ data: Data) -> Bool {
+        let frame = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        return frame?["payload"] is [String: Any]
+    }
+
     /// The frames one text message carries: none (the legacy firehose, which
     /// is ignored but for its ready signal), one, or one followed by
     /// ``Frame/frameCut`` when the server shrank it.
@@ -589,7 +926,8 @@ final class EventStream: @unchecked Sendable {
         let frame: Frame
         switch message {
         case .snapshot(let snapshot): frame = .snapshot(snapshot)
-        case .replay(let events): frame = .replay(events)
+        case .snapshotHead(let snapshot): frame = .snapshotHead(snapshot)
+        case .replay(let events, let upTo): frame = .replay(events, upTo: upTo)
         case .event(let envelope): frame = .event(envelope)
         case .detached(let reason): frame = .detached(reason: reason)
         case .pong: frame = .pong

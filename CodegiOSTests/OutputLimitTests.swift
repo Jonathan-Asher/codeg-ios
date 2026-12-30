@@ -270,7 +270,7 @@ final class OutputLimitTests: XCTestCase {
         server.on("get_folder_conversation") { _ in .body(Fixtures.detail(turnState: "running")) }
         server.on("acp_find_connection_for_conversation") { _ in .body(Fixtures.connectionInfo) }
         let model = makeModel(factory, connectivity: monitor)
-        model.reconnectTiming = .init(base: .milliseconds(10), cap: .milliseconds(40), slow: .milliseconds(150))
+        model.reconnectTiming = .quick
         await model.load()
         let live = await eventually { model.isInFlight }
         XCTAssertTrue(live)
