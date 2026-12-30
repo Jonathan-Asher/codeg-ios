@@ -230,7 +230,7 @@ final class PendingItemsTests: XCTestCase {
         let service = AskHTTPService(baseURL: url, token: "test-token", session: MockCodegServer.session)
         let items = try await service.waiting()
         XCTAssertEqual(items.map(\.id), ["permission:r9", "question:5e0f"])
-        XCTAssertFalse(items[0].isAnswerable)
+        XCTAssertFalse(items[0].isAnswerable(on: .large))
         XCTAssertEqual(items[1].options.map(\.id), ["SQLite", "Postgres"])
 
         try await service.answer(items[1], with: items[1].options[1])
