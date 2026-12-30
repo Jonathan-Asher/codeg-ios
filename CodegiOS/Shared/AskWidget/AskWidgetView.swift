@@ -152,6 +152,7 @@ private struct AskHeader: View {
             } else {
                 Text(verbatim: AskText.position(ask))
                     .lineLimit(1)
+                    .layoutPriority(ask.warning == nil ? 2 : 0)
                 Spacer(minLength: 0)
                 Group {
                     if let warning = ask.warning {
@@ -172,13 +173,17 @@ private struct AskHeader: View {
     }
 }
 
-/// "5 min", "1 hr": counts on by itself.
+/// "5 minutes", "1 hour": counts on by itself. In a widget such a text takes
+/// all the width it can get, so it is held to the end of the line and comes
+/// after the counter beside it (`AskHeader`).
 private struct AskAge: View {
     let since: Date
 
     var body: some View {
         Text(.currentDate, format: .offset(to: since, allowedFields: [.day, .hour, .minute], maxFieldCount: 1,
                                            sign: .never))
+            .multilineTextAlignment(.trailing)
+            .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
 
@@ -192,6 +197,7 @@ private struct AskNoticeText: View {
                 .lineLimit(1)
         } icon: {
             Image(systemName: AskText.isGood(outcome) ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                .accessibilityHidden(true)
         }
         .labelStyle(AskInlineLabel())
         .font(.system(size: 13, weight: .semibold))
@@ -327,6 +333,7 @@ private struct AskNothingView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: "checkmark.circle.fill")
+                    .accessibilityHidden(true)
                 Text(verbatim: AskText.nothing)
                     .lineLimit(1)
             }
