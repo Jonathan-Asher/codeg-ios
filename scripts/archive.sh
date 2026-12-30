@@ -138,6 +138,10 @@ if [[ ${#AUTH_ARGS[@]} -gt 0 ]]; then
         die "the .ipa embeds a framework the app does not load: $name"
       fi
     done
+    # The widget reads the app's servers and tokens from the app's own keychain
+    # group: signed without it, it would never find them.
+    APP_IN_IPA="$(echo "$CHECK_DIR"/Payload/*.app)"
+    "$SCRIPT_DIR/check-widget-keychain.sh" "$APP_IN_IPA"
     rm -rf "$CHECK_DIR"
     xcrun altool --upload-app -f "$IPA" -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
     info "Uploaded $IPA to App Store Connect."

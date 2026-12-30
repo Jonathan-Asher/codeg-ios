@@ -233,6 +233,7 @@ handing over the servers). It needs nothing new from the server:
   writes at launch and on every change (`AskServersStore`); until the app was
   opened once after the update the widget asks for that. With several servers
   it is about the selected one and names it.
+  `scripts/check-widget-keychain.sh` checks the signed app before an upload.
 - **When it refreshes.** At once when a question's push arrives: those are
   sent with `mutable-content`, so iOS runs `NotificationService`, which asks
   for a new timeline, also with the app closed. Then whenever the app's own
