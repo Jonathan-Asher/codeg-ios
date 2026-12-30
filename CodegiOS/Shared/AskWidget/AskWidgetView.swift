@@ -118,10 +118,22 @@ private struct AskQuestionView: View {
 
 /// The large size: the answers under each other, each with what it does, and
 /// the arrow at the top, where it leaves them the whole width.
+///
+/// A question that doesn't fit is set smaller, then takes the lines that say
+/// what the answers do (the second tap shows those), and only then is cut.
 private struct AskLargeQuestionView: View {
     let ask: AskPage.Ask
 
     var body: some View {
+        ViewThatFits(in: .vertical) {
+            page(.whole(20), details: true)
+            page(.whole(15), details: true)
+            page(.whole(15), details: false)
+            page(.cut, details: false)
+        }
+    }
+
+    private func page(_ fit: AskQuestionText.Fit, details: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 AskHeader(ask: ask)
@@ -132,7 +144,7 @@ private struct AskLargeQuestionView: View {
                     .accessibilityLabel(Text(verbatim: AskText.next))
                 }
             }
-            AskQuestionText(item: ask.item)
+            AskQuestionText(item: ask.item, fit: fit)
                 .padding(.top, 6)
             Spacer(minLength: 8)
             VStack(spacing: 8) {
@@ -140,7 +152,7 @@ private struct AskLargeQuestionView: View {
                     ForEach(ask.item.options, id: \.id) { option in
                         Button(intent: ChooseAnswerIntent(serverID: ask.serverID, requestID: ask.item.requestID,
                                                           optionID: option.id)) {
-                            AskOptionRow(option: option)
+                            AskOptionRow(option: option, showsDetail: details)
                                 .privacySensitive()
                         }
                         .accessibilityLabel(Text(verbatim: AskText.answerLabel(option)))
@@ -163,6 +175,7 @@ private struct AskLargeQuestionView: View {
 /// One answer of the large size.
 private struct AskOptionRow: View {
     let option: AskOption
+    let showsDetail: Bool
     @Environment(\.colorScheme) private var scheme
     @Environment(\.widgetRenderingMode) private var mode
 
@@ -176,7 +189,7 @@ private struct AskOptionRow: View {
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .askDirection(of: option.title)
-            if let detail = option.detail {
+            if showsDetail, let detail = option.detail {
                 Text(verbatim: detail)
                     .font(.system(size: 13))
                     .foregroundStyle(isWhite ? AskColor.onWhite.opacity(0.85) : AskColor.askSecondText(scheme))
@@ -195,19 +208,36 @@ private struct AskOptionRow: View {
 }
 
 /// The question and which session asks. A long question takes the session's
-/// line too; on the large size it is set in larger type while that fits.
+/// line too.
 private struct AskQuestionText: View {
+    enum Fit {
+        /// All of it, in this size.
+        case whole(CGFloat)
+        /// As much as there is room for.
+        case cut
+        /// All of it if it fits, else as much as does.
+        case any
+    }
+
     let item: AskItem
+    var fit = Fit.any
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.askSize) private var size
 
     private var text: String { item.text.isEmpty ? AskText.kind(item.kind) : item.text }
 
     var body: some View {
-        ViewThatFits(in: .vertical) {
-            if size == .large { whole(20) }
-            whole(15)
-            question(15)
+        Group {
+            switch fit {
+            case .whole(let fontSize):
+                whole(fontSize)
+            case .cut:
+                question(15)
+            case .any:
+                ViewThatFits(in: .vertical) {
+                    whole(15)
+                    question(15)
+                }
+            }
         }
         .privacySensitive()
     }

@@ -233,9 +233,10 @@ handing over the servers). It needs nothing new from the server:
 - **The large size** has the answers under each other, each with the
   `description` of the option in `list_pending_items` (codeg fork.296; without
   it the row is the label alone), the arrow at the top and the question in
-  larger type while it fits. The rows get their height first, the question
-  takes the rest. Both sizes share one state: with both on the Home Screen
-  they show the same question.
+  larger type while it fits. A question that doesn't is set smaller, then takes
+  the descriptions' lines (the second tap shows them), and only then is cut.
+  Both sizes share one state: with both on the Home Screen they show the same
+  question.
 - **Two taps.** The first tap (`ChooseAnswerIntent`) only shows the chosen
   answer in full above "Send answer" and "Back", and runs out after two
   minutes. The second (`SendAnswerIntent`) needs an unlocked phone

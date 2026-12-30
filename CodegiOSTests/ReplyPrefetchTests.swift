@@ -115,6 +115,10 @@ final class ReplyPrefetchTests: XCTestCase {
                       fallback: .attach(Fixtures.snapshot(status: "connected")))
     }
 
+    /// What was asked of the server, without the home directory: opening a
+    /// session looks that up beside its load, so it can arrive at any time.
+    private var reads: [String] { server.paths.filter { $0 != "get_home_directory" } }
+
     private func windowRequests() -> [[String: Any]] {
         server.calls("get_folder_conversation").map(\.body)
     }
@@ -272,12 +276,12 @@ final class ReplyPrefetchTests: XCTestCase {
         let cache = TranscriptCache(root: cacheRoot)
         try await saveCopy(cache)
         transcript.write([(role: "assistant", text: "Fixed as well.")])
-        let reads = server.paths.count
+        let reads = self.reads.count
 
         let outcome = await makePrefetch(stores: [], cache: cache, locked: true).handle(push(), appActive: false)
 
         XCTAssertEqual(outcome, .nothing)
-        XCTAssertEqual(server.paths.count, reads, "nothing read while the saved copy can't be")
+        XCTAssertEqual(self.reads.count, reads, "nothing read while the saved copy can't be")
         let saved = await cache.load(serverKey: TranscriptCache.serverKey(for: server.client),
                                      conversationID: Fixtures.conversationID)
         XCTAssertEqual(saved?.window.end, 200)
@@ -303,7 +307,7 @@ final class ReplyPrefetchTests: XCTestCase {
         _ = await idleSession(store)
         transcript.write([(role: "assistant", text: "Fixed as well.")])
         let prefetch = makePrefetch(stores: [store])
-        let reads = server.paths.count
+        let reads = self.reads.count
 
         let foreground = await prefetch.handle(push(), appActive: true)
         let needsYou = await prefetch.handle(push("needs_you"), appActive: false)
@@ -318,7 +322,7 @@ final class ReplyPrefetchTests: XCTestCase {
         for outcome in [foreground, needsYou, badge, noSession, otherServer, notCodeg, switchedOff] {
             XCTAssertEqual(outcome, .nothing)
         }
-        XCTAssertEqual(server.paths.count, reads, "nothing read: \(server.paths.dropFirst(reads))")
+        XCTAssertEqual(self.reads.count, reads, "nothing read: \(self.reads.dropFirst(reads))")
     }
 
     func testTheSilentPushAndTheTurnAlertBothBringAReply() throws {
