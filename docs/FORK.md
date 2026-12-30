@@ -1873,7 +1873,7 @@ path changed (still online, over another kind of interface).
 
 #### The event socket's pong deadline
 
-Replaced in 1.4.19 by a second socket next to a late one, see "Back in
+Replaced in 1.4.20 by a second socket next to a late one, see "Back in
 seconds after a lost line". As it was:
 
 `Networking/StreamLiveness.swift` (pure), driven by `EventStream`:
@@ -1900,7 +1900,7 @@ TCP gave up.
 
 #### A running turn through a dead zone
 
-The pace and the overlapping attempts are new in 1.4.19, see "Back in seconds
+The pace and the overlapping attempts are new in 1.4.20, see "Back in seconds
 after a lost line". What stays: no attempt without a network, the server asked
 whether the turn ended, the turn kept on screen. As it was:
 
@@ -1936,7 +1936,7 @@ a server that stays away, a connection the server let go).
 
 #### Left for later phases
 
-- Resuming a stream from `sinceSeq` with a replay (Phase 2): done in 1.4.19.
+- Resuming a stream from `sinceSeq` with a replay (Phase 2): done in 1.4.20.
 - ETags in the pulse (Phase 2).
 - The server-identity check and the wipe rules: sign-out, a 401, 14 days
   without reaching the server (Phase 3).
@@ -1988,7 +1988,7 @@ a server that stays away, a connection the server let go).
   message bar while one waits to go again queues behind it, and the waiting
   one is tried at once. The capsule says "Reconnecting…", then "Offline",
   while the session screen's server is unreachable.
-- **The socket** (until 1.4.19: since then attempts go on at their own pace
+- **The socket** (until 1.4.20: since then attempts go on at their own pace
   while the server doesn't answer, and one goes at once when it does).
   Idle pings every 12 s (5 s while a turn streams), pong
   floor 6 s, the late-pong probe is the server's shared one; the server
@@ -2014,7 +2014,7 @@ a server that stays away, a connection the server let go).
   meanwhile, failing at once, a dropped socket that waits for the server)
   and two cases in `DictationRefineTests`.
 
-### Back in seconds after a lost line (1.4.19)
+### Back in seconds after a lost line (1.4.20)
 
 On mobile data far from the server (300 ms round trips, about 100 KB/s, over
 Tailscale) a session that lost its line came back after 10 to 35 s, and
