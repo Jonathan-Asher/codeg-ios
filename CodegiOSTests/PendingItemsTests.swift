@@ -205,6 +205,58 @@ final class PendingItemsTests: XCTestCase {
         XCTAssertNil(store.serverProfileID)
     }
 
+    /// The Home Screen widget shows the same list: it is drawn again when the
+    /// items change, not on every load.
+    func testTheWidgetHearsOfOtherItemsOnly() throws {
+        let store = PendingItemsStore()
+        var changes = 0
+        store.onItemsChanged = { changes += 1 }
+        store.apply(try decode(Self.snapshotJSON([])))
+        XCTAssertEqual(changes, 1, "the first load")
+        store.apply(try decode(Self.snapshotJSON([Self.question])))
+        XCTAssertEqual(changes, 2)
+        store.apply(try decode(Self.snapshotJSON([Self.question])))
+        XCTAssertEqual(changes, 2)
+        store.apply(try decode(Self.snapshotJSON([Self.question, Self.subAgentPermission])))
+        store.apply(try decode(Self.snapshotJSON([Self.subAgentPermission])))
+        XCTAssertEqual(changes, 4)
+    }
+
+    /// The widget's own client asks and answers what the app's does.
+    func testTheWidgetAnswersOnTheSameRoutes() async throws {
+        let server = MockCodegServer()
+        server.on("list_pending_items") { _ in .body(Self.snapshotJSON([Self.question, Self.subAgentPermission])) }
+        let url = try XCTUnwrap(URL(string: "http://\(server.host)"))
+        let service = AskHTTPService(baseURL: url, token: "test-token", session: MockCodegServer.session)
+        let items = try await service.waiting()
+        XCTAssertEqual(items.map(\.id), ["permission:r9", "question:5e0f"])
+        XCTAssertFalse(items[0].isAnswerable)
+        XCTAssertEqual(items[1].options.map(\.id), ["SQLite", "Postgres"])
+
+        try await service.answer(items[1], with: items[1].options[1])
+        let call = try XCTUnwrap(server.calls("acp_answer_question").first)
+        XCTAssertEqual(call.body["connectionId"] as? String, "c41d")
+        XCTAssertEqual(call.body["questionId"] as? String, "5e0f")
+        let answer = try XCTUnwrap(call.body["answer"] as? [String: Any])
+        XCTAssertEqual(answer["declined"] as? Bool, false)
+        let sent = try XCTUnwrap((answer["answers"] as? [[String: Any]])?.first)
+        XCTAssertEqual(sent["questionId"] as? String, "a17c")
+        XCTAssertEqual(sent["labels"] as? [String], ["Postgres"])
+
+        for (reply, failure) in [(MockCodegServer.Reply.status(401, "{}"), AskFailure.signedOut),
+                                 (.status(404, "{}"), .tooOld), (.status(500, "{}"), .refused),
+                                 (.status(502, ""), .unreachable), (.fail(.timedOut), .unreachable),
+                                 (.body("<html>"), .refused)] {
+            server.on("list_pending_items") { _ in reply }
+            do {
+                _ = try await service.waiting()
+                XCTFail("\(failure)")
+            } catch {
+                XCTAssertEqual(error as? AskFailure, failure)
+            }
+        }
+    }
+
     func testAnsweringFromTheList() async throws {
         let server = MockCodegServer()
         var listed = [Self.question]

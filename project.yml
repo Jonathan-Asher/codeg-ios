@@ -61,9 +61,9 @@ settings:
     CODE_SIGN_STYLE: Automatic
     SWIFT_STRICT_CONCURRENCY: minimal
     ENABLE_USER_SCRIPT_SANDBOXING: "YES"
-    # One version for the app and its notification service extension (App
-    # Store Connect wants them equal). `scripts/release.sh` bumps these two.
-    MARKETING_VERSION: "1.4.18"
+    # One version for the app and its extensions (App Store Connect wants
+    # them equal). `scripts/release.sh` bumps these two.
+    MARKETING_VERSION: "1.4.19"
     CURRENT_PROJECT_VERSION: "2"
 
 targets:
@@ -92,6 +92,9 @@ targets:
         product: SmartTurn
       # Answer buttons on question pushes; embedded in PlugIns/.
       - target: NotificationService
+        embed: true
+      # "Waiting for you" on the Home Screen; embedded in PlugIns/ too.
+      - target: AskWidget
         embed: true
     scheme:
       testTargets:
@@ -193,6 +196,8 @@ targets:
     sources:
       - path: NotificationService
       - path: CodegiOS/Shared/QuestionPush.swift
+      # To have the widget refreshed when a question comes in.
+      - path: CodegiOS/Shared/AskWidget/AskWidgetRefresh.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(CODEG_BUNDLE_ID).NotificationService
@@ -208,6 +213,54 @@ targets:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.usernotifications.service
           NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).NotificationService"
+
+  # The "Waiting for you" Home Screen widget (docs/FORK.md, "Home Screen
+  # widget"): the question that waits, with its two answers. What it shows and
+  # does is in CodegiOS/Shared/AskWidget, compiled into the app too; the other
+  # files are the app's own list, answer and sign-in types. Its App ID is
+  # $(CODEG_BUNDLE_ID).AskWidget.
+  AskWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: AskWidget
+      - path: CodegiOS/Shared
+      - path: CodegiOS/Models/PendingItem.swift
+      - path: CodegiOS/Models/QuestionAnswer.swift
+      - path: CodegiOS/Networking/JSONCoding.swift
+      - path: CodegiOS/Persistence/Keychain.swift
+      - path: CodegiOS/Persistence/ServerProfile.swift
+      - path: CodegiOS/Features/SessionDetail/Rendering/TextDirection.swift
+    # The app's own keychain group (its application identifier): the widget
+    # reads the servers and tokens where the app has always kept them, so there
+    # is no App Group and nothing to move on an update. Keychain groups need no
+    # capability on the App ID.
+    entitlements:
+      path: AskWidget/AskWidget.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)$(CODEG_BUNDLE_ID)
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(CODEG_BUNDLE_ID).AskWidget
+        PRODUCT_NAME: AskWidget
+        SKIP_INSTALL: "YES"
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+        ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS: "NO"
+    info:
+      path: AskWidget/Info.plist
+      properties:
+        CFBundleDisplayName: "$(CODEG_DISPLAY_NAME)"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        # For its links into the app (AskLink).
+        CodegURLScheme: "$(CODEG_URL_SCHEME)"
+        # As the app: a server may be plain http in the user's own network.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
 
   # Unit tests for the pure logic: session activity, push payload routing,
   # Markdown-to-speech text, voice typing (VAD trimming, model manifest and

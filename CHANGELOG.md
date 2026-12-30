@@ -12,6 +12,19 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Added
 
+- A Home Screen widget, "Waiting for you" (2026-12-30). It shows the question
+  that has waited longest on the selected server, with its two answers; the
+  recommended one is white. The first tap shows your answer in full, and
+  "Send answer" sends it, so nothing goes out on a single tap; sending needs
+  an unlocked phone. The arrow goes to the next question. Questions with more
+  options, several choices or a typed answer, permission requests and plans
+  have an Open button to the session. When nothing waits it says "Nothing
+  needs you". It also says when the server can't be reached, when you are
+  signed out, how old the list is, and when a question was handled elsewhere
+  before your answer. A new question's notification refreshes it, also with
+  the app closed. To add it: open the app once after the update, then hold the
+  Home Screen, Edit, Add Widget, Codeg Plus.
+
 - Copy one part of a reply (2026-12-28). A long press on a reply now lifts
   only the part under your finger (a paragraph, a heading, a quote, a table,
   a code block or one list item), and Copy copies that part, ready to paste:

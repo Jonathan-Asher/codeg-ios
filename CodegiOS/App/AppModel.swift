@@ -58,6 +58,7 @@ final class AppModel {
             resetServerScopedState()
             defaults.set(selectedServerID?.uuidString, forKey: Self.lastServerKey)
             spaces.selectedServerChanged(to: selectedServerID)
+            shareServersWithWidget()
         }
     }
 
@@ -346,8 +347,20 @@ final class AppModel {
             self?.spaces.pruneServers()
             self?.pruneTranscriptCache()
             if let self { self.serverIdentities.prune(keeping: Set(self.serverStore.servers.map(\.id))) }
+            self?.shareServersWithWidget()
+            // Also for a new token, which the shared list doesn't hold.
+            AskWidgetRefresh.now()
         }
         pruneTranscriptCache()
+        shareServersWithWidget()
+    }
+
+    /// Leave the saved servers and the selected one where the "Waiting for
+    /// you" widget reads them, and have it show them. Only for the app's own
+    /// settings: a unit test's model has nothing to share.
+    private func shareServersWithWidget() {
+        guard defaults === UserDefaults.standard else { return }
+        AskServersStore.share(AskServers(servers: serverStore.servers, selectedID: selectedServerID))
     }
 
     var selectedServer: ServerProfile? {
@@ -524,6 +537,12 @@ final class AppModel {
             return
         }
         guard AppIdentity.owns(url) else { return }
+        // The "Waiting for you" widget: the session that asks, on its server.
+        // Taken up like a notification's tap, also when it launched the app.
+        if let asked = AskLink.parse(url) {
+            PushRouter.shared.open(serverProfileID: asked.serverID, conversationID: asked.conversationID, folderID: nil)
+            return
+        }
         if url.host?.lowercased() == "tab",
            url.pathComponents.count > 1,
            let tab = AppTab(rawValue: url.pathComponents[1].lowercased()) {

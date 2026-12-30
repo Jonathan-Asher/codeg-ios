@@ -12,6 +12,9 @@ import UserNotifications
 /// in the app's notification response handler, without opening the app. Any
 /// other question keeps `CODEG_QUESTION`, whose only button is Open.
 ///
+/// It also has iOS refresh the "Waiting for you" widget: this extension is
+/// what runs when a question comes in while the app is closed.
+///
 /// It leaves `content.sound` as the push named it (the mutable copy keeps
 /// it, and so does the content handed over when time runs out). iOS looks
 /// up that name for the app, not for this extension: the app's
@@ -28,6 +31,9 @@ final class NotificationService: UNNotificationServiceExtension {
 
     override func didReceive(_ request: UNNotificationRequest,
                              withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
+        // A question was just asked (or is asked again): the widget on the
+        // Home Screen shows it without waiting for its next refresh.
+        AskWidgetRefresh.now()
         guard let content = request.content.mutableCopy() as? UNMutableNotificationContent else {
             contentHandler(request.content)
             return

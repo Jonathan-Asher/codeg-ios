@@ -191,6 +191,59 @@ min, 30 min, 2 h and then every 4 h until the item is answered (codeg
   matter; a server without the endpoint is not asked again until the app
   restarts.
 
+### Home Screen widget (1.4.19)
+
+"Waiting for you" as a medium Home Screen widget: one waiting item at a time,
+oldest first, with an arrow to the next. The extension is `AskWidget/`
+(bundle id `io.ashurov.codeg.AskWidget`); what it shows and does is in
+`CodegiOS/Shared/AskWidget/`, which the app compiles too (the unit tests, and
+handing over the servers). It needs nothing new from the server:
+`list_pending_items` and `acp_answer_question`.
+
+- **What it answers itself.** One question, single choice, with exactly two
+  options of up to 60 characters (`AskItem.answerOptions`). The option marked
+  "(Recommended)" is the white button; without a mark neither is. More
+  options, several choices, several questions in one form, free text, a
+  secret, a permission request and a plan show their text and Open, which
+  goes to the session in the app.
+- **Two taps.** The first tap (`ChooseAnswerIntent`) only shows the chosen
+  answer in full above "Send answer" and "Back", and runs out after two
+  minutes. The second (`SendAnswerIntent`) needs an unlocked phone
+  (`authenticationPolicy = .requiresAuthentication`) and is refused unless it
+  names the question and option of the first.
+- **The right question.** The answer carries the question set's id
+  (`request_id`), which the server makes anew for every ask. The server says
+  OK also for a question that is already closed (the first answer wins), so
+  `AskEngine.send` reads the list right before (gone: "Handled elsewhere",
+  nothing sent; another text or other options: nothing sent) and right after
+  (still there: "Not sent"). Only then does it say "Answered: …". When the
+  connection breaks after the answer went out it says to check in the app. An
+  answer given elsewhere in the moment between the first list and the send
+  can't be told apart from its own: the other one counts, and the widget says
+  "Answered".
+- **State.** `AskMemory` (the last list, the shown item, the first tap, the
+  last outcome) lives in the extension's own defaults. `AskPage.make` turns
+  it into a page, and `AskPage.upcoming` into the timeline's later entries: a
+  first tap that ran out, a notice that goes away, a list that is an hour
+  old. A tap changes the page without a request.
+- **Sign-in.** The extension's `keychain-access-groups` names the app's own
+  group (`<team>.io.ashurov.codeg`), where the app's tokens have always been,
+  so an update has nothing to move and there is no App Group. The saved
+  servers and the selected one are in one more keychain item, which the app
+  writes at launch and on every change (`AskServersStore`); until the app was
+  opened once after the update the widget asks for that. With several servers
+  it is about the selected one and names it.
+- **When it refreshes.** At once when a question's push arrives: those are
+  sent with `mutable-content`, so iOS runs `NotificationService`, which asks
+  for a new timeline, also with the app closed. Then whenever the app's own
+  list changes, after an answer from a notification, and every 30 minutes
+  (10 after a failure). iOS decides about the last kind. A question answered
+  on the desktop sends no such push, so the widget can show it until the next
+  refresh; a tap on it then says "Handled elsewhere".
+- **Locked phone.** Questions, sessions and options are `privacySensitive`.
+- **Tinted and clear Home Screens** draw every color as one, so the
+  recommended button is the more solid one there.
+
 ### Notification sounds (1.4.6)
 
 What codeg's notifications sound like on this iPhone (codeg
@@ -390,6 +443,9 @@ server names, `NotificationSoundCopier`), `NotificationSoundViews.swift`
   CI keychain and creates its development profile, and the export's cloud
   signing its App Store profile. Both targets take their version from the
   project-level `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION`.
+- **App ID** `io.ashurov.codeg.AskWidget` ("Codeg Plus Widget", registered the
+  same way, no capabilities: a keychain group needs none) for the Home Screen
+  widget, signed and versioned the same way.
 - **Background push** (`UIBackgroundModes: remote-notification`, for the
   reply prefetch, 1.4.17) is an Info.plist key only: no capability on the App
   ID, no entitlement, no new profile.

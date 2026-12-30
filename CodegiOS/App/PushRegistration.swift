@@ -377,6 +377,9 @@ final class PushRegistration {
                 await postAlreadyHandled(payload, question: true)
             }
             NotificationCenter.default.post(name: .pendingItemsMayHaveChanged, object: profile.id)
+            // iOS may have started the app for this button alone, with no
+            // list loaded to notice the change.
+            AskWidgetRefresh.now()
         case .none:
             break
         }

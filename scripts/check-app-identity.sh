@@ -2,7 +2,7 @@
 #
 # scripts/check-app-identity.sh: check that a built Codeg.app carries the
 # fork's identity (Config/Identity.xcconfig) and embeds the notification
-# service extension.
+# service extension and the widget.
 #
 # Usage: scripts/check-app-identity.sh path/to/Codeg.app
 #
@@ -43,5 +43,12 @@ plist="$app/PlugIns/NotificationService.appex/Info.plist"
 [[ -f "$plist" ]] || err "the notification service extension is not embedded in $app"
 check CFBundleIdentifier io.ashurov.codeg.NotificationService
 check NSExtension:NSExtensionPointIdentifier com.apple.usernotifications.service
+
+# The "Waiting for you" Home Screen widget.
+plist="$app/PlugIns/AskWidget.appex/Info.plist"
+[[ -f "$plist" ]] || err "the widget extension is not embedded in $app"
+check CFBundleIdentifier io.ashurov.codeg.AskWidget
+check NSExtension:NSExtensionPointIdentifier com.apple.widgetkit-extension
+check CodegURLScheme codegplus
 
 echo "App identity OK: $app"

@@ -95,6 +95,19 @@ final class NavigationTests: XCTestCase {
         XCTAssertEqual(app.paths[.search], [.conversation(42)])
     }
 
+    /// A tap on the "Waiting for you" widget goes the way of a notification's
+    /// tap, with the server it was about.
+    func testAWidgetTapOpensTheSessionOnItsServer() throws {
+        let app = makeApp()
+        _ = PushRouter.shared.take()
+        app.handle(url: try XCTUnwrap(AskLink.url(conversationID: 42, serverID: profile.id)))
+        let request = try XCTUnwrap(PushRouter.shared.take())
+        XCTAssertEqual(request.serverProfileID, profile.id)
+        XCTAssertEqual(request.conversationID, 42)
+        app.handle(url: try XCTUnwrap(URL(string: "\(AppIdentity.urlScheme)://waiting/42")))
+        XCTAssertNil(PushRouter.shared.take(), "no server named")
+    }
+
     func testTheTabIsRememberedAcrossLaunches() {
         let first = makeApp()
         first.selectedTab = .activity

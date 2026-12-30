@@ -196,11 +196,7 @@ enum AskQuestionParse {
     /// Strip a trailing " (Recommended)" so it can render as a badge while the
     /// value keeps the agent's original label.
     static func splitRecommended(_ label: String) -> (text: String, recommended: Bool) {
-        if let m = Rx.capture(label, #"^(.*?)\s*\(recommended\)\s*$"#, groups: 1, caseInsensitive: true) {
-            let text = m[0].trimmingCharacters(in: .whitespaces)
-            if !text.isEmpty { return (text, true) }
-        }
-        return (label, false)
+        RecommendedLabel.split(label)
     }
 
     // MARK: helpers

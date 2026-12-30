@@ -31,6 +31,8 @@ final class PendingItemsStore {
     /// Why the last answer from the list didn't go through.
     private(set) var answerError: String?
 
+    /// The list holds other items than before (the unit tests count).
+    @ObservationIgnored var onItemsChanged: () -> Void = { AskWidgetRefresh.now() }
     @ObservationIgnored private var client: CodegClient?
     @ObservationIgnored private(set) var serverProfileID: UUID?
     /// False once the server said it has no `list_pending_items` (an older
@@ -111,6 +113,9 @@ final class PendingItemsStore {
 
     /// Show a snapshot: a load, or an `app://pending-items` event.
     func apply(_ snapshot: PendingSnapshot) {
+        // The widget shows the same list, and iOS lets the app in front
+        // refresh it as often as it likes.
+        if !hasLoaded || items.map(\.id) != snapshot.items.map(\.id) { onItemsChanged() }
         items = snapshot.items
         count = snapshot.count
         hasLoaded = true
