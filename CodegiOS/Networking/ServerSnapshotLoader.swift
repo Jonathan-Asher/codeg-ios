@@ -39,6 +39,8 @@ final class ServerSnapshotLoader {
 
     private struct Entry {
         var task: Task<ServerSnapshotLoad, Error>?
+        /// Asks the server whether it is there when the load hears nothing.
+        var watch: Task<Void, Never>?
         var last: ServerSnapshotLoad?
         var lastAt: Date?
     }
@@ -118,28 +120,33 @@ final class ServerSnapshotLoader {
     private func start(key: String, client: CodegClient) -> Task<ServerSnapshotLoad, Error> {
         started[key, default: 0] += 1
         let fetch = self.fetch
-        let task = Task<ServerSnapshotLoad, Error> { @MainActor in await fetch(client) }
+        // The observers hear of a load before those who asked for it get it.
+        // Told afterwards, a list that had asked took its own load for someone
+        // else's and applied it a second time, over whatever the user had done
+        // since: a session pinned in that moment was unpinned again.
+        let task = Task<ServerSnapshotLoad, Error> { @MainActor [weak self] in
+            let result = await fetch(client)
+            self?.finished(key: key, result: result)
+            return result
+        }
         entries[key, default: Entry()].task = task
-        // Asks the server whether it is there when the load hears nothing.
         let probe = self.probe
         let stallAfter = self.stallAfter
-        let watch = Task { @MainActor [weak self] in
+        entries[key]?.watch = Task { @MainActor [weak self] in
             do { try await Task.sleep(for: stallAfter) } catch { return }
             guard let self, self.entries[key]?.task == task else { return }
             let answered = await probe(client)
             guard !Task.isCancelled, !answered, self.entries[key]?.task == task else { return }
             self.notify(key: key, .unanswered)
         }
-        Task { @MainActor [weak self] in
-            let result = (try? await task.value) ?? Self.cancelledLoad
-            watch.cancel()
-            self?.finished(key: key, task: task, result: result)
-        }
         return task
     }
 
-    private func finished(key: String, task: Task<ServerSnapshotLoad, Error>, result: ServerSnapshotLoad) {
-        guard entries[key]?.task == task else { return }
+    /// The load on its way for `key` ended. There is only ever one: the next
+    /// starts when this one is no longer in ``entries``.
+    private func finished(key: String, result: ServerSnapshotLoad) {
+        entries[key]?.watch?.cancel()
+        entries[key]?.watch = nil
         entries[key]?.task = nil
         if result.anySucceeded {
             entries[key]?.last = result

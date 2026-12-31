@@ -135,6 +135,22 @@ final class ServerSnapshotLoaderTests: XCTestCase {
 
     // MARK: - A server that doesn't answer
 
+    /// Told after the caller had its lists, the caller took the news for a load
+    /// of someone else's and put them over what the user had done since.
+    func testObserversHearOfALoadBeforeItsCallerHasIt() async {
+        let loader = makeLoader(calls: Counter())
+        var order: [String] = []
+        let observation = loader.observe(laptop) { _ in order.append("announced") }
+        for _ in 0..<20 {
+            order = []
+            _ = await loader.load(client: laptop)
+            order.append("returned")
+            for _ in 0..<5 { await Task.yield() }
+            XCTAssertEqual(order, ["announced", "returned"])
+        }
+        withExtendedLifetime(observation) {}
+    }
+
     func testAServerThatDoesNotAnswerIsSaidWithinSecondsWhileTheLoadGoesOn() async {
         let hold = LoadHold()
         let calls = Counter()

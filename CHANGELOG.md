@@ -918,6 +918,9 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Fixed
 
+- Pinning or archiving a session in the moment a list had just loaded could
+  jump back until the next refresh (2026-12-31).
+
 - A permission or question answered on another device while the phone was
   offline no longer stays on the phone after it reconnects (2026-12-30).
 
