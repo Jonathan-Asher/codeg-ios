@@ -54,6 +54,15 @@ enum ForkOutcome: Equatable, Sendable {
         }
     }
 
+    /// The row the fork added to the server's list: the fork itself, or after
+    /// an in-place fork the one that keeps the original.
+    var addedConversationID: Int {
+        switch self {
+        case .inPlace(let result, _): return result.siblingConversationId
+        case .newConversation(let result, _): return result.conversationId
+        }
+    }
+
     var isInPlace: Bool {
         if case .inPlace = self { return true }
         return false

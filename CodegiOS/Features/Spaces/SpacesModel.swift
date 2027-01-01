@@ -786,6 +786,51 @@ final class SpacesModel {
         return before
     }
 
+    // MARK: - Forks
+
+    /// A fork of `target` was made: the session it added joins the space that
+    /// holds the forked one, at the end, as the desktop opens it in the same
+    /// window. Between turns that is the row keeping the original (the forked
+    /// row has its place already), else the fork. A session no space holds
+    /// leaves its fork in none.
+    func addFork(_ outcome: ForkOutcome, of target: ForkTarget, client: CodegClient) async {
+        guard let server = serverID(for: client.baseURL) else { return }
+        let shown = shownKey.flatMap { page($0) }
+        let onScreen = shown?.server.id == server ? shown?.space?.id : nil
+        // It may have moved on the computer since the phone last looked.
+        await refresh(server)
+        guard let space = self.space(holding: target.conversationID, server: server, preferring: onScreen) else { return }
+        let added = outcome.addedConversationID
+        let folder: Int
+        switch outcome {
+        case .newConversation(let result, _): folder = result.folderId
+        case .inPlace: folder = target.folderID
+        }
+        let tab = SpaceTabEdits.tab(conversationID: added, folderID: folder, agent: target.agentType)
+        appendLocally(tab, server: server, space: space)
+        do {
+            // Adding skips a session the space has, so a repeat adds no second tab.
+            let snapshot = try await withNetworkRetry {
+                try await client.appendSpaceTabs(spaceId: space, tabs: [tab])
+            }
+            applyTabs(snapshot, space: space, server: server)
+        } catch {
+            setTabsLocally(server, space) { SpaceTabEdits.removing(added, from: $0) ?? $0 }
+            fail(String(localized: "Couldn’t Add the Session"), error)
+        }
+    }
+
+    /// The space holding a session: `preferred` (the one on screen) when it
+    /// does, else the first in the server's order.
+    func space(holding conversationID: Int, server: UUID, preferring preferred: Int?) -> Int? {
+        let state = self.state(server)
+        let holding = state.spaces.map(\.id).filter { id in
+            state.tabs[id]?.tabs.contains { $0.conversationId == conversationID } == true
+        }
+        if let preferred, holding.contains(preferred) { return preferred }
+        return holding.first
+    }
+
     // MARK: - New sessions
 
     /// A new task from `page`: opens the draft, and once its session exists

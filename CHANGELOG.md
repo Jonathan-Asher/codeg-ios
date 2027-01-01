@@ -10,6 +10,14 @@ the text as the git tag message and the GitHub Release notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- A session forked on the phone now lands in the same space as the original
+  (2027-01-01). It used to be in no space at all until you moved it there.
+  "Fork from here" keeps the original in the space too. A session that is in
+  several spaces gets its fork in the one on screen. A session in no space
+  leaves its fork in none, as before.
+
 ### Added
 
 - The "Waiting for you" widget shows the state of your work while nothing

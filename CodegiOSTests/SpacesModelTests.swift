@@ -330,6 +330,109 @@ final class SpacesModelTests: XCTestCase {
         XCTAssertNotNil(app.actions.alert)
     }
 
+    // MARK: - Forks
+
+    private func target(_ id: Int) -> ForkTarget {
+        ForkTarget(conversationID: id, folderID: 1, agentType: .claudeCode, sessionID: "ext-\(id)", workingDir: "/w/repo")
+    }
+
+    private func newFork(_ id: Int = 20, of original: Int) -> ForkOutcome {
+        .newConversation(ForkToNewConversationResult(forkedSessionId: "s-\(id)", originalSessionId: "ext-\(original)",
+                                                     conversationId: id, folderId: 2, title: "[Fork] Session \(original)"),
+                         originalID: original)
+    }
+
+    /// Answers an added tab with the space's set and `fork` at its end.
+    private func serveAdding(_ fork: Int, to tabs: [String], on server: MockCodegServer) {
+        let all = (tabs + [tabJSON(fork, position: tabs.count)]).joined(separator: ", ")
+        server.on("append_space_tabs") { _ in .body(#"{"version": 9, "tabs": [\#(all)]}"#) }
+    }
+
+    private func added(_ server: MockCodegServer) -> [(space: Int?, conversation: Int?, folder: Int?)] {
+        server.calls("append_space_tabs").map { call in
+            let tab = (call.body["tabs"] as? [[String: Any]])?.first
+            return (call.body["spaceId"] as? Int, tab?["conversation_id"] as? Int, tab?["folder_id"] as? Int)
+        }
+    }
+
+    func testAForkFromARowJoinsTheSpaceOfItsOriginal() async throws {
+        ForkCapabilities.shared.reset()
+        defer { ForkCapabilities.shared.reset() }
+        let box = spacesServer()
+        let missing = #"{"code": "task_execution_failed", "message": "connection not found: "}"#
+        box.on("acp_fork") { _ in .status(500, missing) }
+        box.on("acp_fork_to_new_conversation") { _ in .status(500, missing) }
+        box.on("acp_fork_conversation") { call in
+            (call.body["conversationId"] as? Int) == 0
+                ? .status(500, #"{"code": "task_execution_failed", "message": "Conversation not found: 0"}"#)
+                : .body(#"{"forkedSessionId": "s-20", "originalSessionId": "ext-11", "conversationId": 20, "folderId": 2, "title": "[Fork] Session 11"}"#)
+        }
+        serveAdding(20, to: [tabJSON(10, position: 0, anchored: true), tabJSON(11, position: 1)], on: box)
+        let app = makeApp(box: box, mac: oldServer())
+        await app.spaces.refreshAll()
+        let list = try XCTUnwrap(app.spaces.listModel(for: try XCTUnwrap(app.serverStore.servers.first)))
+        await list.reload(client: box.client)
+
+        app.actions.fork(try XCTUnwrap(list.conversations.first { $0.id == 11 }))
+        let joined = await eventually { app.spaces.state(self.boxID).tabs[5]?.version == 9 }
+        XCTAssertTrue(joined, "the fork is in Work, where session 11 is")
+        XCTAssertEqual(app.spaces.state(boxID).tabs[5]?.tabs.compactMap(\.conversationId), [10, 11, 20])
+        let calls = added(box)
+        XCTAssertEqual(calls.count, 1)
+        XCTAssertEqual(calls.first?.space, 5)
+        XCTAssertEqual(calls.first?.conversation, 20)
+        XCTAssertEqual(calls.first?.folder, 2, "the fork's own folder")
+        XCTAssertNil(app.actions.alert)
+    }
+
+    func testAnInPlaceForkAddsTheKeptOriginalBesideTheFork() async throws {
+        let box = spacesServer()
+        serveAdding(21, to: [tabJSON(12, position: 0)], on: box)
+        let app = makeApp(box: box, mac: oldServer())
+        let outcome = ForkOutcome.inPlace(
+            ForkResult(forkedSessionId: "s-2", originalSessionId: "ext-12", siblingConversationId: 21), conversationID: 12)
+        // Nothing read yet (the session was opened from a notification).
+        await app.spaces.addFork(outcome, of: target(12), client: box.client)
+        XCTAssertEqual(added(box).first?.space, 6, "Home holds session 12, which is the fork now")
+        XCTAssertEqual(added(box).first?.conversation, 21)
+        XCTAssertEqual(app.spaces.state(boxID).tabs[6]?.tabs.compactMap(\.conversationId), [12, 21])
+    }
+
+    func testAForkOfASessionInTwoSpacesJoinsTheOneOnScreen() async throws {
+        let box = spacesServer()
+        box.on("list_space_tabs") { call in
+            let id = call.body["spaceId"] as? Int
+            return .body(#"{"version": \#(id == 5 ? 3 : id == 6 ? 1 : 40), "tabs": [\#(id == 1 ? "" : self.tabJSON(10, position: 0))]}"#)
+        }
+        serveAdding(20, to: [tabJSON(10, position: 0)], on: box)
+        let app = makeApp(box: box, mac: oldServer())
+        await app.spaces.refreshAll()
+        app.spaces.settle(on: SpacePageKey(server: boxID, space: 6))
+        await app.spaces.addFork(newFork(of: 10), of: target(10), client: box.client)
+        app.spaces.settle(on: SpacePageKey(server: boxID, space: 1))
+        await app.spaces.addFork(newFork(of: 10), of: target(10), client: box.client)
+        XCTAssertEqual(added(box).map { $0.space }, [6, 5], "the page shown, else the first space holding it")
+    }
+
+    func testAForkOfASessionInNoSpaceStaysInNone() async throws {
+        let box = spacesServer()
+        let app = makeApp(box: box, mac: oldServer())
+        await app.spaces.refreshAll()
+        await app.spaces.addFork(newFork(of: 14), of: target(14), client: box.client)
+        XCTAssertTrue(added(box).isEmpty)
+        XCTAssertNil(app.actions.alert)
+    }
+
+    func testAForkTheSpaceRefusesIsTakenOutAgainAndSaysWhy() async throws {
+        let box = spacesServer()
+        box.on("append_space_tabs") { _ in .status(500, #"{"code": "internal", "message": "database is locked"}"#) }
+        let app = makeApp(box: box, mac: oldServer())
+        await app.spaces.refreshAll()
+        await app.spaces.addFork(newFork(of: 11), of: target(11), client: box.client)
+        XCTAssertEqual(app.spaces.state(boxID).tabs[5]?.tabs.compactMap(\.conversationId), [10, 11])
+        XCTAssertNotNil(app.actions.alert)
+    }
+
     func testTheLongPressOffersMoveAndRemoveInASpaceAndAddForASessionInNone() async throws {
         let app = makeApp(box: spacesServer(), mac: oldServer())
         await app.spaces.refreshAll()

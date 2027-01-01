@@ -136,7 +136,7 @@ final class SessionActions {
                         onConnection?(conn)
                     }
                 )
-                await finish(outcome, origin: origin, client: client, connection: connection)
+                await finish(outcome, of: target, origin: origin, client: client, connection: connection)
             } catch is CancellationError {
                 // Nothing to say.
             } catch {
@@ -145,11 +145,13 @@ final class SessionActions {
         }
     }
 
-    /// The fork happened: bring the lists up to date, make sure no screen
-    /// shows the original's history under the fork's id, and open the fork.
-    private func finish(_ outcome: ForkOutcome, origin: ForkOrigin, client: CodegClient,
+    /// The fork happened: put it in the space of its original, bring the
+    /// lists up to date, make sure no screen shows the original's history
+    /// under the fork's id, and open the fork.
+    private func finish(_ outcome: ForkOutcome, of target: ForkTarget, origin: ForkOrigin, client: CodegClient,
                         connection: String?) async {
         guard let app else { return }
+        Task { await app.spaces.addFork(outcome, of: target, client: client) }
         if outcome.isInPlace, let server = app.selectedServer {
             await app.sessions.reloadAfterInPlaceFork(
                 server: server, client: client,
