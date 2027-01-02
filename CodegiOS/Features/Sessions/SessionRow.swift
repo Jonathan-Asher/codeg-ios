@@ -65,6 +65,9 @@ struct SessionRow: View {
                 .accessibilityHint(Text("Opens the session"))
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .accessibilityActions {
+                    if let actions {
+                        Button("Rename…") { actions.requestRename(conversation) }
+                    }
                     if let actions, actions.forkAvailability(for: conversation).isEnabled {
                         Button("Fork Session") { actions.fork(conversation) }
                     }
@@ -97,8 +100,8 @@ struct SessionRow: View {
         }
     }
 
-    /// The long-press menu: Open, Fork Session (greyed out with the reason
-    /// when it can't be taken now), Move to Project, the space items, Pin or
+    /// The long-press menu: Open, Rename, Fork Session (greyed out with the
+    /// reason when it can't be taken now), Move to Project, the space items, Pin or
     /// Unpin, Mark as Critical, Notification Sound, Copy Title, Archive (or
     /// Unarchive) Session where the server can, and the session's folder's
     /// Archive items.
@@ -108,6 +111,9 @@ struct SessionRow: View {
             Label("Open", systemImage: "arrow.up.forward.app")
         }
         if let actions {
+            Button { actions.requestRename(conversation) } label: {
+                Label("Rename…", systemImage: "pencil")
+            }
             let fork = actions.forkAvailability(for: conversation)
             if fork != .hidden {
                 ForkSessionMenuItem(availability: fork) { actions.fork(conversation) }

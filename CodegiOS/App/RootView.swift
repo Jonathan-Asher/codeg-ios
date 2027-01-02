@@ -60,6 +60,7 @@ struct RootView: View {
         // the banner after a move (inside the tint and environment below,
         // which the sheet takes).
         .modifier(SessionMoveSheetHost(actions: model.actions, activity: model.activity))
+        .modifier(SessionRenameAlertHost(actions: model.actions))
         .tint(Theme.accent)
         // "Notification Sound…" from a session row, a folder row or a
         // session's ⋯ menu (inside the environment below, which the sheet

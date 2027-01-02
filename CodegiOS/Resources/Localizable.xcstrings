@@ -2210,6 +2210,26 @@
         }
       }
     },
+    "Couldn’t Add the Session" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法添加会话"
+          }
+        }
+      }
+    },
+    "Couldn’t Rename the Session" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法重命名会话"
+          }
+        }
+      }
+    },
     "Couldn’t Change the Pin" : {
       "localizations" : {
         "zh-Hans" : {

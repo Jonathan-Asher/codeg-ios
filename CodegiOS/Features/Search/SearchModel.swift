@@ -97,6 +97,23 @@ final class SearchModel {
         return SearchResults.merge(parts, selectedServerID: selectedServerID, labelled: parts.count > 1)
     }
 
+    /// A session on `server` was renamed: the results on screen show its new
+    /// name (they aren't asked for again until the words change).
+    func setTitleLocally(_ conversationID: Int, _ title: String?, server: UUID) {
+        func renamed(_ parts: [ServerSearchPart]) -> [ServerSearchPart] {
+            parts.map { part in
+                guard part.server == server, case .found(var found) = part.titles,
+                      let index = found.firstIndex(where: { $0.id == conversationID }) else { return part }
+                found[index].title = title
+                var part = part
+                part.titles = .found(found)
+                return part
+            }
+        }
+        parts = renamed(parts)
+        heldParts = heldParts.map(renamed)
+    }
+
     // MARK: - Searching
 
     /// The words or the servers changed, or the screen came up: search

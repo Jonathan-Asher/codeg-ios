@@ -163,6 +163,12 @@ final class SessionModelStore {
         }
     }
 
+    /// A session was renamed from a list: a kept model of it shows the name.
+    func applyTitle(serverID: UUID, client: CodegClient, conversationID: Int, title: String?) {
+        existingModel(server: serverID, endpoint: TranscriptCache.serverKey(for: client),
+                      conversationID: conversationID)?.adoptTitle(title)
+    }
+
     /// A session moved to another project (Move to Project…): a kept model of
     /// it shows the project it is in now and connects where it runs now
     /// (``SessionDetailViewModel/adoptMove(_:folder:)``), on screen or not; a

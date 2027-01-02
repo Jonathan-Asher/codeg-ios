@@ -5458,6 +5458,9 @@ final class SessionDetailViewModel {
         }
     }
 
+    /// The session was renamed from a list.
+    func adoptTitle(_ title: String?) { summary?.title = title }
+
     /// Pin or unpin. Optimistically flips `pinnedAt`, reverting on failure.
     func togglePin() async {
         guard let id = conversationID else { return }

@@ -259,6 +259,12 @@ final class ActivityModel {
         conversations[index].critical = critical
     }
 
+    /// Show a session's new name at once.
+    func setTitleLocally(_ conversationID: Int, _ title: String?) {
+        guard let index = conversations.firstIndex(where: { $0.id == conversationID }) else { return }
+        conversations[index].title = title
+    }
+
     /// Show a session archived on its own (or not) at once; archiving clears
     /// its pin, as the server does. `pinnedAt` puts a pin back.
     func setArchivedLocally(_ conversationID: Int, archivedAt: Date?, pinnedAt: Date??) {

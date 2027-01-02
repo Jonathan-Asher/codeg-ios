@@ -20,6 +20,10 @@ the text as the git tag message and the GitHub Release notes.
 
 ### Added
 
+- "Rename…" in the long-press menu of a session, in every list of the selected
+  server: the space pages, folders, Activity and Search (2027-01-02). Until now
+  a session could only be renamed from its own ⋯ menu.
+
 - The "Waiting for you" widget shows the state of your work while nothing
   waits (2026-12-31): how much is moving, stalled and went live today, with the
   last seven days as bars on the medium size and the work by subject on the

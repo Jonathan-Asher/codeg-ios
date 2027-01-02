@@ -278,6 +278,14 @@ final class SessionListViewModel {
         }
     }
 
+    // MARK: - Renaming
+
+    /// Show a session's new name at once.
+    func setTitleLocally(_ conversationID: Int, _ title: String?) {
+        guard let idx = conversations.firstIndex(where: { $0.id == conversationID }) else { return }
+        conversations[idx].title = title
+    }
+
     // MARK: - Archiving one session
 
     /// Show a session archived (or not) at once. Archiving also clears its

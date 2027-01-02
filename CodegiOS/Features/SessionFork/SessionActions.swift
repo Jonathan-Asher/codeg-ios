@@ -38,6 +38,11 @@ final class SessionActions {
     private(set) var inFlight: ForkInFlight?
     /// A list row's action that failed, for the alert.
     var alert: SessionActionAlert?
+    /// The session "Rename…" was asked for from a row
+    /// (``SessionRenameAlertHost`` asks for the name).
+    var renameRequest: SessionRenameRequest?
+    /// The name in that alert's field.
+    var renameText = ""
     /// The notification sound picker a session row, a folder row or a
     /// session's ⋯ menu asked for (``NotificationSoundSheetHost`` shows it).
     var soundPicker: NotificationSoundTarget?
@@ -217,6 +222,46 @@ final class SessionActions {
         }
     }
 
+    // MARK: - Renaming
+
+    /// Ask for a new name for a row's session, starting from the one it has.
+    func requestRename(_ summary: ConversationSummary) {
+        guard let app, let client = app.selectedClient(), let server = app.selectedServerID else { return }
+        renameText = summary.trimmedTitle ?? ""
+        renameRequest = SessionRenameRequest(conversation: summary, client: client, serverID: server)
+    }
+
+    /// Give the session its new name: shown at once in the lists and on its
+    /// own screen, put back with an alert if the server refuses. An empty or
+    /// unchanged name changes nothing.
+    func rename(_ request: SessionRenameRequest, to newTitle: String) {
+        let title = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let before = request.conversation.title
+        guard let app, !title.isEmpty, title != before else { return }
+        showTitle(title, of: request)
+        Task {
+            do {
+                try await request.client.renameConversation(conversationId: request.conversation.id, title: title)
+                NotificationCenter.default.post(name: .conversationsDidChange, object: nil)
+                await app.activity.refresh(client: app.selectedClient())
+            } catch {
+                showTitle(before, of: request)
+                alert = SessionActionAlert(title: String(localized: "Couldn’t Rename the Session"),
+                                           message: Self.describe(error))
+            }
+        }
+    }
+
+    private func showTitle(_ title: String?, of request: SessionRenameRequest) {
+        guard let app else { return }
+        let id = request.conversation.id
+        app.spaces.existingListModel(request.serverID)?.setTitleLocally(id, title)
+        // Activity lists the selected server, and ids repeat across servers.
+        if app.selectedServerID == request.serverID { app.activity.setTitleLocally(id, title) }
+        app.search.setTitleLocally(id, title, server: request.serverID)
+        app.sessions.applyTitle(serverID: request.serverID, client: request.client, conversationID: id, title: title)
+    }
+
     // MARK: - Row extras
 
     /// Pin or unpin from a row whose list has no pin action of its own.
@@ -366,6 +411,33 @@ struct ForkInFlight: Equatable, Sendable {
         return name.isEmpty
             ? String(localized: "Forking session…")
             : String(localized: "Forking “\(name)”…")
+    }
+}
+
+/// "Rename…" on a row: the session, and the server it is on.
+struct SessionRenameRequest: Identifiable {
+    let id = UUID()
+    let conversation: ConversationSummary
+    let client: CodegClient
+    let serverID: UUID
+}
+
+/// Asks for the new name of the row's session that wants one
+/// (``SessionActions/renameRequest``), as the session's own ⋯ menu does.
+struct SessionRenameAlertHost: ViewModifier {
+    @Bindable var actions: SessionActions
+
+    func body(content: Content) -> some View {
+        content.alert("Rename Session", isPresented: Binding(
+            get: { actions.renameRequest != nil },
+            set: { if !$0 { actions.renameRequest = nil } }
+        ), presenting: actions.renameRequest) { request in
+            TextField("Title", text: $actions.renameText)
+            Button("Cancel", role: .cancel) { }
+            Button("Save") { actions.rename(request, to: actions.renameText) }
+        } message: { _ in
+            Text("Enter a new name for this session.")
+        }
     }
 }
 
